@@ -104,7 +104,8 @@ model Category {
   isDefault    Boolean        @default(false)
   sortOrder    Int            @default(0)
   createdAt    DateTime       @default(now())
-  transactions Transaction[]
+  transactions Transaction[] @relation("TransactionCategory")
+  splits       Transaction[] @relation("TransactionSplit")
   budget       Budget?
   rules        CategoryRule[]
   bills        Bill[]
@@ -347,7 +348,14 @@ model Transaction {
   // Chave normalizada do estabelecimento: agrupa "parecidas" e casa com CategoryRule
   merchantKey       String?
   categoryId        String?
-  category          Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category          Category? @relation("TransactionCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  // Dividida: splitCents (positivo, menor que o valor) conta em splitCategory e o resto em category.
+  // O valor do banco não muda, então o sync não desfaz a divisão
+  splitCategoryId   String?
+  splitCategory     Category? @relation("TransactionSplit", fields: [splitCategoryId], references: [id], onDelete: SetNull)
+  splitCents        BigInt?
+  // Fora de gastos, entradas, análises e orçamentos; continua no extrato e na fatura
+  ignored           Boolean   @default(false)
   // Categoria original da Pluggy (base do mapeamento automático)
   pluggyCategory    String?
   // true quando a categoria foi definida pelo usuário (nesta transação ou via "aplicar a parecidas"):

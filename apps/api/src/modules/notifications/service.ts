@@ -178,7 +178,7 @@ export class Notifier {
   /** Valores gastos por categoria no histórico recente (sem as transações que estão sendo avaliadas). */
   private async categoryHistory(today: string, exclude: Set<string>) {
     const rows = await prisma.transaction.findMany({
-      where: { deletedAt: null, localDate: { gte: addDays(today, -UNUSUAL_HISTORY_DAYS), lte: today }, id: { notIn: [...exclude] } },
+      where: { deletedAt: null, ignored: false, localDate: { gte: addDays(today, -UNUSUAL_HISTORY_DAYS), lte: today }, id: { notIn: [...exclude] } },
       select: { amountCents: true, localDate: true, categoryId: true, isTransfer: true, category: { select: { kind: true } } },
     });
     const out = new Map<string, number[]>();

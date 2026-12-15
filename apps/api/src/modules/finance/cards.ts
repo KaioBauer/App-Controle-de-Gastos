@@ -10,7 +10,7 @@ import {
   openBillTxs,
   type CardTx,
 } from '../../domain/cards';
-import { spendingByCategory } from '../../domain/spending';
+import { applySplit, spendingByCategory } from '../../domain/spending';
 import { prisma } from '../../lib/db';
 import { requireAuth } from '../../plugins/session';
 import { toTransactionDTO, txInclude } from './queries';
@@ -81,7 +81,7 @@ export async function buildCards(today = localDate(new Date())): Promise<CardsDT
           closeDate: cycle.nextClose,
           dueDate: cycle.nextDue,
           transactions: open.map((t) => toTransactionDTO(t.row)),
-          categories: [...spendingByCategory(open).entries()]
+          categories: [...spendingByCategory(open.flatMap((t) => applySplit(t, t.row.splitCategoryId, Number(t.row.splitCents ?? 0n)))).entries()]
             .filter(([, cents]) => cents > 0)
             .map(([id, cents]) => ({ name: cat(id)?.name ?? 'Sem categoria', icon: cat(id)?.icon ?? 'other', cents }))
             .sort((a, b) => b.cents - a.cents),

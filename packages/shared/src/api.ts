@@ -30,6 +30,10 @@ export interface TransactionDTO {
   tags: string[];
   status: string | null;
   installment: { number: number; total: number } | null;
+  /** Fora de gastos, entradas, análises e orçamentos */
+  ignored: boolean;
+  /** Parte do valor (positiva) que conta em outra categoria */
+  split: { category: CategoryDTO; cents: number } | null;
 }
 
 export interface TransactionListDTO {
@@ -43,6 +47,8 @@ export interface AccountDTO {
   id: string;
   name: string;
   type: 'BANK' | 'CREDIT' | 'INVESTMENT' | 'CASH';
+  /** Saldo informado pelo banco; null na conta de dinheiro */
+  balanceCents: number | null;
 }
 
 export interface RuleDTO {
@@ -255,4 +261,98 @@ export interface BudgetsDTO {
   budgets: BudgetDTO[];
   /** Categorias de gasto ainda sem orçamento */
   available: CategoryDTO[];
+}
+
+/** Um mês no card de saldo (setas ‹ ›) */
+export interface MonthDTO {
+  month: string;
+  /** Saldo em conta no fim do mês (ou agora, no mês atual) */
+  balanceCents: number;
+  incomeCents: number;
+  spentCents: number;
+}
+
+export interface ForecastDTO {
+  /** Próximo vencimento de fatura (ou de conta, sem cartão) e tudo que vence até lá */
+  next: { name: string; dueDate: string; days: number; totalCents: number; balanceCents: number; missingCents: number } | null;
+  month: {
+    month: string;
+    spentCents: number;
+    projectedCents: number;
+    /** Média dos 3 meses anteriores; null sem histórico */
+    averageCents: number | null;
+  };
+}
+
+export interface ExpectedDTO {
+  date: string;
+  name: string;
+  icon: string;
+  kind: 'bill' | 'card' | 'subscription';
+  amountCents: number | null;
+}
+
+export interface CalendarDTO {
+  month: string;
+  days: { date: string; spentCents: number; incomeCents: number }[];
+  /** Vencimentos e cobranças previstas do mês, a partir de hoje */
+  expected: ExpectedDTO[];
+  /** Próximos 30 dias, independente do mês aberto */
+  next30: ExpectedDTO[];
+}
+
+export interface SubscriptionDTO {
+  key: string;
+  name: string;
+  icon: string;
+  categoryName: string;
+  amountCents: number;
+  nextDate: string;
+  /** Quanto subiu em relação à cobrança anterior (0 se não subiu de forma relevante) */
+  increaseCents: number;
+}
+
+export interface SubscriptionsDTO {
+  monthlyCents: number;
+  yearlyCents: number;
+  items: SubscriptionDTO[];
+}
+
+export type Confidence = 'high' | 'medium' | 'low';
+
+export interface ReviewGroupDTO {
+  key: string;
+  name: string;
+  category: CategoryDTO | null;
+  confidence: Confidence;
+  totalCents: number;
+  ids: string[];
+}
+
+export interface BudgetSuggestionDTO {
+  categoryId: string;
+  name: string;
+  icon: string;
+  averageCents: number;
+  suggestedCents: number;
+}
+
+export interface WeekDTO {
+  start: string;
+  end: string;
+  totalCents: number;
+  previousCents: number;
+  count: number;
+  days: number[];
+  categories: { id: string; name: string; icon: string; cents: number; previousCents: number }[];
+  biggest: { name: string; icon: string; cents: number; date: string } | null;
+}
+
+export interface AskDTO {
+  /** Frase com a resposta; null quando a pergunta não foi entendida */
+  answer: string | null;
+  detail: string | null;
+  /** Tela com as transações por trás da resposta */
+  link: string | null;
+  rows: { label: string; icon: string | null; cents: number }[];
 }

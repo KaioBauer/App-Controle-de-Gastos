@@ -9,6 +9,7 @@ import { billRoutes } from './modules/finance/bills';
 import { cardRoutes } from './modules/finance/cards';
 import { categoryRoutes } from './modules/finance/categories';
 import { goalRoutes } from './modules/finance/goals';
+import { insightRoutes } from './modules/finance/insights';
 import { reportRoutes } from './modules/finance/reports';
 import { financeRoutes } from './modules/finance/routes';
 import { transactionRoutes } from './modules/finance/transactions';
@@ -59,6 +60,7 @@ export async function buildApp(env: Env, clients: PluggyClients) {
       await api.register(billRoutes);
       await api.register(reportRoutes);
       await api.register(goalRoutes);
+      await api.register(insightRoutes);
       await api.register(categoryRoutes);
       await api.register(notificationRoutes);
       await api.register(pluggyRoutes, { env, clients });

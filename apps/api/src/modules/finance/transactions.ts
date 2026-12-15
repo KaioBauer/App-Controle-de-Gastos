@@ -28,6 +28,10 @@ const patchBody = z.object({
   notes: z.string().trim().max(1000).nullable().optional(),
   tags: z.array(z.string().trim().toLowerCase().min(1).max(30)).max(10).optional(),
   reviewed: z.boolean().optional(),
+  /** Fora de gastos, entradas e orçamentos */
+  ignored: z.boolean().optional(),
+  /** Parte do gasto em outra categoria; null desfaz */
+  split: z.object({ categoryId: z.string().uuid(), cents: z.number().int().positive().max(MAX_CENTS) }).nullable().optional(),
   // Só para lançamentos manuais
   amountCents: z.number().int().positive().max(MAX_CENTS).optional(),
   kind: z.enum(['expense', 'income']).optional(),
@@ -44,7 +48,11 @@ const recategorizeBody = z.object({
 });
 
 const reviewBody = z.union([
-  z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }),
+  z.object({
+    ids: z.array(z.string().uuid()).min(1).max(500),
+    /** false volta para "não revisada" (desfazer) */
+    reviewed: z.boolean().default(true),
+  }),
   z.object({ all: z.literal(true) }),
 ]);
 
@@ -60,7 +68,7 @@ export async function transactionRoutes(app: FastifyInstance) {
 
   app.get('/accounts', async (): Promise<AccountDTO[]> => {
     const accounts = await prisma.account.findMany({ orderBy: [{ type: 'asc' }, { name: 'asc' }] });
-    return accounts.map((a) => ({ id: a.id, name: a.name, type: a.type }));
+    return accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, balanceCents: a.pluggyAccountId ? Number(a.balanceCents) : null }));
   });
 
   app.get('/transactions', async (request, reply): Promise<TransactionListDTO | undefined> => {
@@ -84,10 +92,12 @@ export async function transactionRoutes(app: FastifyInstance) {
     if (!q.data.cursor) {
       const expenseWhere = {
         isTransfer: false,
+        ignored: false,
         OR: [{ category: { kind: 'EXPENSE' as const } }, { categoryId: null, amountCents: { lt: 0 } }],
       };
       const incomeWhere = {
         isTransfer: false,
+        ignored: false,
         OR: [{ category: { kind: 'INCOME' as const } }, { categoryId: null, amountCents: { gt: 0 } }],
       };
       const [count, out, inc] = await Promise.all([
@@ -144,11 +154,18 @@ export async function transactionRoutes(app: FastifyInstance) {
     const current = await prisma.transaction.findFirst({ where: { id, deletedAt: null } });
     if (!current) return reply.code(404).send({ error: 'Transação não encontrada' });
 
-    const { notes, tags, reviewed, amountCents, kind, description, localDate: day } = body.data;
+    const { notes, tags, reviewed, ignored, split, amountCents, kind, description, localDate: day } = body.data;
     const editsBankData = amountCents !== undefined || kind !== undefined || description !== undefined || day !== undefined;
     // Valor, descrição e data de transações do banco voltariam no próximo sync
     if (editsBankData && current.pluggyId) {
       return reply.code(400).send({ error: 'Só lançamentos manuais podem ter valor, descrição e data alterados' });
+    }
+
+    if (split) {
+      const other = await prisma.category.findUnique({ where: { id: split.categoryId } });
+      if (current.amountCents >= 0n || current.isTransfer) return reply.code(400).send({ error: 'Só gastos podem ser divididos' });
+      if (!other || other.kind !== 'EXPENSE' || other.id === current.categoryId) return reply.code(400).send({ error: 'Escolha outra categoria de gasto' });
+      if (split.cents >= -Number(current.amountCents)) return reply.code(400).send({ error: 'A parte precisa ser menor que o total' });
     }
 
     const sign = kind ? (kind === 'expense' ? -1 : 1) : current.amountCents < 0n ? -1 : 1;
@@ -158,6 +175,8 @@ export async function transactionRoutes(app: FastifyInstance) {
         ...(notes !== undefined ? { notes: notes || null } : {}),
         ...(tags !== undefined ? { tags: [...new Set(tags)] } : {}),
         ...(reviewed !== undefined ? { reviewed } : {}),
+        ...(ignored !== undefined ? { ignored } : {}),
+        ...(split !== undefined ? { splitCategoryId: split?.categoryId ?? null, splitCents: split ? BigInt(split.cents) : null } : {}),
         ...(amountCents !== undefined || kind !== undefined
           ? { amountCents: BigInt(sign * (amountCents ?? Math.abs(Number(current.amountCents)))) }
           : {}),
@@ -237,8 +256,8 @@ export async function transactionRoutes(app: FastifyInstance) {
     const body = reviewBody.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'Dados inválidos' });
     const r = await prisma.transaction.updateMany({
-      where: { reviewed: false, deletedAt: null, ...('ids' in body.data ? { id: { in: body.data.ids } } : {}) },
-      data: { reviewed: true },
+      where: 'ids' in body.data ? { deletedAt: null, id: { in: body.data.ids } } : { deletedAt: null, reviewed: false },
+      data: { reviewed: 'ids' in body.data ? body.data.reviewed : true },
     });
     return { updated: r.count };
   });

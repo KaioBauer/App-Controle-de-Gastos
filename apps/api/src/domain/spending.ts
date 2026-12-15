@@ -25,6 +25,18 @@ export function incomeOf(tx: FlowTx): number {
   return tx.amountCents > 0 ? tx.amountCents : 0;
 }
 
+/**
+ * Compra dividida vira duas: `splitCents` na segunda categoria e o resto na principal.
+ * Só vale para gasto e quando a parte é menor que o total (o valor pode ter mudado no banco).
+ */
+export function applySplit<T extends FlowTx>(tx: T, splitCategoryId: string | null, splitCents: number): T[] {
+  if (!splitCategoryId || splitCents <= 0 || splitCents >= -tx.amountCents || tx.isTransfer) return [tx];
+  return [
+    { ...tx, amountCents: tx.amountCents + splitCents },
+    { ...tx, amountCents: -splitCents, categoryId: splitCategoryId, categoryKind: 'EXPENSE' },
+  ];
+}
+
 export function sumSpending(txs: Iterable<FlowTx>): number {
   let total = 0;
   for (const tx of txs) total += spendingOf(tx);

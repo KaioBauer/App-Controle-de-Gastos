@@ -105,6 +105,8 @@ export interface Recurring {
   lastDate: string;
   nextDate: string;
   months: number;
+  /** Cobrança do mês anterior ao último (para avisar de aumento) */
+  previousCents: number;
 }
 
 /** Impostos e encargos se repetem mas não são "despesa fixa" */
@@ -171,6 +173,7 @@ export function detectRecurring(txs: CardTx[], today: string): Recurring[] {
       lastDate: last.localDate,
       nextDate: addMonthsYmd(last.localDate, 1),
       months: monthly.length,
+      previousCents: spendingOf(monthly.at(-2)!),
     });
   }
   return out.sort((a, b) => b.amountCents - a.amountCents);

@@ -31,7 +31,7 @@ export function buildTxWhere(f: TxFilter, today: string): Prisma.TransactionWher
 
   if (f.from) and.push({ localDate: { gte: f.from } });
   if (f.accountId) and.push({ accountId: f.accountId });
-  if (f.categoryId) and.push({ categoryId: f.categoryId });
+  if (f.categoryId) and.push({ OR: [{ categoryId: f.categoryId }, { splitCategoryId: f.categoryId }] });
   if (f.uncategorized) and.push({ categoryId: null });
   if (f.unreviewed) and.push({ reviewed: false });
 

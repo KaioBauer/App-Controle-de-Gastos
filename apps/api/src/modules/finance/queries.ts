@@ -1,11 +1,11 @@
 import type { CategoryDTO, TransactionDTO } from '@financas/shared';
 import type { Account, Category, Prisma, Transaction } from '@prisma/client';
 import { prisma } from '../../lib/db';
-import type { FlowTx } from '../../domain/spending';
+import { applySplit, type FlowTx } from '../../domain/spending';
 
-type TxWithRelations = Transaction & { category: Category | null; account: Pick<Account, 'name' | 'type'> };
+type TxWithRelations = Transaction & { category: Category | null; splitCategory: Category | null; account: Pick<Account, 'name' | 'type'> };
 
-export const txInclude = { category: true, account: { select: { name: true, type: true } } } satisfies Prisma.TransactionInclude;
+export const txInclude = { category: true, splitCategory: true, account: { select: { name: true, type: true } } } satisfies Prisma.TransactionInclude;
 
 export function toCategoryDTO(c: Category): CategoryDTO {
   return { id: c.id, name: c.name, icon: c.icon, kind: c.kind, isDefault: c.isDefault };
@@ -28,6 +28,8 @@ export function toTransactionDTO(t: TxWithRelations): TransactionDTO {
     notes: t.notes,
     tags: t.tags,
     status: t.status,
+    ignored: t.ignored,
+    split: t.splitCategory && t.splitCents ? { category: toCategoryDTO(t.splitCategory), cents: Number(t.splitCents) } : null,
     installment: t.installmentNumber && t.totalInstallments ? { number: t.installmentNumber, total: t.totalInstallments } : null,
   };
 }
@@ -35,16 +37,30 @@ export function toTransactionDTO(t: TxWithRelations): TransactionDTO {
 /** Transações (não excluídas) num intervalo de datas locais, no formato usado pelas regras de domínio. */
 export async function flowTxs(from: string, to: string): Promise<FlowTx[]> {
   const rows = await prisma.transaction.findMany({
-    where: { deletedAt: null, localDate: { gte: from, lte: to } },
-    select: { amountCents: true, localDate: true, categoryId: true, isTransfer: true, category: { select: { kind: true } } },
+    where: { deletedAt: null, ignored: false, localDate: { gte: from, lte: to } },
+    select: {
+      amountCents: true,
+      localDate: true,
+      categoryId: true,
+      isTransfer: true,
+      category: { select: { kind: true } },
+      splitCategoryId: true,
+      splitCents: true,
+    },
   });
-  return rows.map((r) => ({
-    amountCents: Number(r.amountCents),
-    localDate: r.localDate,
-    categoryId: r.categoryId,
-    categoryKind: r.category?.kind ?? null,
-    isTransfer: r.isTransfer,
-  }));
+  return rows.flatMap((r) =>
+    applySplit(
+      {
+        amountCents: Number(r.amountCents),
+        localDate: r.localDate,
+        categoryId: r.categoryId,
+        categoryKind: r.category?.kind ?? null,
+        isTransfer: r.isTransfer,
+      },
+      r.splitCategoryId,
+      Number(r.splitCents ?? 0n),
+    ),
+  );
 }
 
 /** Patrimônio disponível: saldo informado pela Pluggy + soma das transações das contas manuais. */
