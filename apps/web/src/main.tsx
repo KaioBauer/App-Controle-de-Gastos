@@ -7,10 +7,12 @@ import { App } from './App';
 import { fixStandaloneSafeArea } from './lib/platform';
 import { PrivacyProvider } from './lib/privacy';
 import { keepAppUpdated } from './lib/sw-update';
+import { applyTheme, readTheme } from './lib/theme';
 import './styles.css';
 import { ToastProvider } from './ui/Toast';
 import { TransactionSheetProvider } from './ui/TransactionSheet';
 
+applyTheme(readTheme());
 keepAppUpdated();
 fixStandaloneSafeArea();
 // O iOS ignora user-scalable=no no gesto de pinça: bloqueia aqui para o app não "dar zoom"

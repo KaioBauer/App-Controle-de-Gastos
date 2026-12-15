@@ -33,6 +33,8 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { catVars } from '../lib/category-color';
 
 /** Chave salva em Category.icon -> ícone (traço 1.8, como no design). */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -75,11 +77,21 @@ export function CategoryIcon({ icon, size = 20 }: { icon: string | undefined; si
   return <Icon size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
 
+/** Quadradinho do ícone, tingido com a cor fixa da categoria. */
+export function CategoryTile({ icon, small, children }: { icon: string | undefined; small?: boolean; children?: ReactNode }) {
+  return (
+    <span className={`tile cat${small ? ' tile-sm' : ''}`} style={{ position: 'relative', ...catVars(icon) }}>
+      <CategoryIcon icon={icon} size={small ? 18 : 20} />
+      {children}
+    </span>
+  );
+}
+
 /** Traços do design original para a tab bar. */
 const TAB_PATHS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   chart: 'M5 20V11M12 20V4M19 20v-6',
-  target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   card: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M7 15h4',
 };
 

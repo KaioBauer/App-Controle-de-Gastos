@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useCategories } from '../lib/queries';
 import { CategoryForm } from '../ui/CategoryForm';
 import { OfflineBanner, PageHeader } from '../ui/common';
-import { CategoryIcon } from '../ui/icons';
+import { CategoryTile } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
 
 export function Categories() {
@@ -42,9 +42,7 @@ export function Categories() {
                     sheet.open();
                   }}
                 >
-                  <div className="tile">
-                    <CategoryIcon icon={c.icon} />
-                  </div>
+                  <CategoryTile icon={c.icon} />
                   <div className="item-main">
                     <span className="item-title">{c.name}</span>
                     {c.isDefault && <span className="item-sub">Padrão</span>}
@@ -60,7 +58,7 @@ export function Categories() {
                 sheet.open();
               }}
             >
-              <div className="tile tile-accent">
+              <div className="tile">
                 <Plus size={20} strokeWidth={2} aria-hidden="true" />
               </div>
               <span className="item-main">

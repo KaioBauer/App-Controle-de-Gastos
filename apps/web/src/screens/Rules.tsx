@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useDeleteRule, useRules } from '../lib/queries';
 import { OfflineBanner, PageHeader } from '../ui/common';
-import { CategoryIcon } from '../ui/icons';
+import { CategoryTile } from '../ui/icons';
 import { useToast } from '../ui/Toast';
 
 /** Regras "sempre categorizar este estabelecimento como…", criadas ao trocar a categoria de uma transação. */
@@ -33,9 +33,7 @@ export function Rules() {
         <div className="list fu">
           {data.map((r) => (
             <div key={r.id} className="item">
-              <div className="tile">
-                <CategoryIcon icon={r.category.icon} />
-              </div>
+              <CategoryTile icon={r.category.icon} />
               <div className="item-main">
                 <span className="item-title">{r.label}</span>
                 <span className="item-sub">

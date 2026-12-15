@@ -14,12 +14,12 @@ const fmtMonth = (ymd: string) => monthYear.format(new Date(`${ymd}T12:00:00Z`))
 const fmtDay = (ymd: string) => dayMonth.format(new Date(`${ymd}T12:00:00Z`)).replace('.', '').replace(' de ', ' ');
 
 const STATUS: Record<GoalDTO['status'], { label: string; cls: string }> = {
-  done: { label: 'Concluída', cls: '' },
-  'on-track': { label: 'No ritmo', cls: '' },
-  behind: { label: 'Abaixo do ritmo', cls: 'tag-strong' },
-  late: { label: 'Prazo passou', cls: 'tag-strong' },
-  'no-deadline': { label: 'Sem prazo', cls: 'tag-muted' },
-  new: { label: 'Comece a guardar', cls: 'tag-muted' },
+  done: { label: 'Concluída', cls: 'tag-pos' },
+  'on-track': { label: 'No ritmo', cls: 'tag-pos' },
+  behind: { label: 'Abaixo do ritmo', cls: 'tag-warn' },
+  late: { label: 'Prazo passou', cls: 'tag-neg' },
+  'no-deadline': { label: 'Sem prazo', cls: '' },
+  new: { label: 'Comece a guardar', cls: '' },
 };
 
 function goalHint(g: GoalDTO, hidden: boolean) {
@@ -65,7 +65,7 @@ export function Goals() {
           aria-label={`${g.name}: abrir meta`}
         >
           <div className="row" style={{ gap: 12, width: '100%' }}>
-            <div className="tile tile-sm tile-accent">
+            <div className="tile tile-sm">
               <Target size={18} strokeWidth={1.8} aria-hidden="true" />
             </div>
             <div className="item-main" style={{ gap: 2 }}>
@@ -85,7 +85,7 @@ export function Goals() {
       <button
         type="button"
         className="btn fu"
-        style={{ background: 'var(--surface)', color: 'var(--ink)' }}
+        style={{ background: 'var(--fill)', color: 'var(--ink)' }}
         onClick={() => {
           setEditing(null);
           form.open();

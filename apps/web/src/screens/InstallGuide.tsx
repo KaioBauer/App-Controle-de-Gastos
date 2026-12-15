@@ -43,7 +43,7 @@ export function InstallGuide({ onContinue }: { onContinue: () => void }) {
         <ol className="stack" style={{ listStyle: 'none', margin: 0, padding: 0, gap: 10 }}>
           {STEPS.map((s, i) => (
             <li key={i} className="row fu" style={{ gap: 14, padding: 14, borderRadius: 22, background: '#1C1E23', animationDelay: `${160 + i * 80}ms` }}>
-              <span className="tile tile-sm tile-accent">{s.icon}</span>
+              <span className="tile tile-sm">{s.icon}</span>
               <span style={{ fontSize: 15 }}>{s.text}</span>
             </li>
           ))}

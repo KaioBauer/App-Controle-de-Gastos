@@ -1,4 +1,5 @@
 import type { CategoryDTO, TransactionDTO } from '@financas/shared';
+import { catVars } from '../lib/category-color';
 import { formatBRL } from '@financas/shared';
 import { Check } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -11,6 +12,7 @@ import {
   useUpdateTransaction,
 } from '../lib/queries';
 import { NewCategoryChip } from './CategoryForm';
+import { cleanName } from '../lib/names';
 import { Switch } from './common';
 import { CategoryIcon } from './icons';
 import { Sheet, useSheet } from './Sheet';
@@ -134,25 +136,31 @@ function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onC
           sign="auto"
           style={{ fontSize: 40, fontWeight: 600, lineHeight: 1, color: income ? 'var(--positive)' : tx.isTransfer ? 'var(--ink-2)' : 'var(--ink)' }}
         />
-        <span style={{ fontSize: 16, fontWeight: 500 }}>{tx.description}</span>
+        <span style={{ fontSize: 18, fontWeight: 600 }}>{cleanName(tx.description)}</span>
         <span className="small muted">{meta.join(' · ')}</span>
         {tx.isTransfer && (
-          <span className="tag tag-muted">Transferência: não conta como {tx.amountCents > 0 ? 'entrada' : 'gasto'}</span>
+          <span className="tag">Transferência: não conta como {tx.amountCents > 0 ? 'entrada' : 'gasto'}</span>
         )}
       </div>
+
+      {tx.description !== cleanName(tx.description) && (
+        <span style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 12, color: 'var(--ink-3)', textAlign: 'center', overflowWrap: 'anywhere', marginTop: -8 }}>
+          {tx.description}
+        </span>
+      )}
 
       <section className="stack" style={{ gap: 10 }} aria-label="Categoria">
         <h3 className="small muted" style={{ margin: 0, fontWeight: 500 }}>
           Categoria
         </h3>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }} role="group">
-          <NewCategoryChip kind={tx.amountCents < 0 ? 'EXPENSE' : 'INCOME'} onCreated={setCategoryId} />
           {categoriesFor(categories, tx.amountCents).map((c) => (
-            <button key={c.id} type="button" className="chip row" style={{ gap: 6 }} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
+            <button key={c.id} type="button" className="chip cat" style={catVars(c.icon)} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
               <CategoryIcon icon={c.icon} size={16} />
               {c.name}
             </button>
           ))}
+          <NewCategoryChip kind={tx.amountCents < 0 ? 'EXPENSE' : 'INCOME'} onCreated={setCategoryId} />
         </div>
 
         {categoryChanged && (
@@ -217,7 +225,7 @@ function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onC
 
       <div className="stack" style={{ gap: 4 }}>
         {!tx.reviewed && (
-          <button type="button" className="btn" style={{ background: 'var(--fill)', color: 'var(--ink)' }} onClick={markReviewed} disabled={update.isPending}>
+          <button type="button" className="btn btn-2" onClick={markReviewed} disabled={update.isPending}>
             <Check size={18} strokeWidth={2.2} aria-hidden="true" />
             Marcar como revisada
           </button>

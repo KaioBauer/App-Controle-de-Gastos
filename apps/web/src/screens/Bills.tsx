@@ -1,13 +1,15 @@
 import type { BillDTO, BillStatus, BillSuggestionDTO, UpcomingDTO } from '@financas/shared';
+import { catVars } from '../lib/category-color';
 import { formatAmount, localDate, toCents } from '@financas/shared';
 import { Check, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { cleanName } from '../lib/names';
 import { Money } from '../lib/privacy';
 import { useBillAction, useBills, useCategories, useSaveBill, type BillInput } from '../lib/queries';
 import { NewCategoryChip } from '../ui/CategoryForm';
 import { OfflineBanner, PageHeader } from '../ui/common';
-import { CategoryIcon } from '../ui/icons';
+import { CategoryIcon, CategoryTile } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
 import { useToast } from '../ui/Toast';
 
@@ -28,9 +30,7 @@ export function UpcomingRow({ u, onClick, to }: { u: UpcomingDTO; onClick?: () =
   const late = u.status === 'overdue';
   const content = (
     <>
-      <div className="tile">
-        <CategoryIcon icon={u.icon} />
-      </div>
+      <CategoryTile icon={u.icon} />
       <div className="item-main">
         <span className="item-title">{u.name}</span>
         <span className="item-sub" style={late ? { color: 'var(--danger)' } : undefined}>
@@ -144,11 +144,9 @@ export function Bills() {
           <div className="list fu">
             {data.suggestions.map((s) => (
               <div key={s.matchKey} className="item" style={{ flexWrap: 'wrap', rowGap: 10 }}>
-                <div className="tile">
-                  <CategoryIcon icon={s.category?.icon} />
-                </div>
+                <CategoryTile icon={s.category?.icon} />
                 <div className="item-main">
-                  <span className="item-title">{s.name}</span>
+                  <span className="item-title">{cleanName(s.name)}</span>
                   <span className="item-sub">
                     Todo mês, por volta do dia {s.dueDay} · <Money cents={s.amountCents} />
                   </span>
@@ -193,9 +191,7 @@ export function Bills() {
                     formSheet.open();
                   }}
                 >
-                  <div className="tile">
-                    <CategoryIcon icon={b.category?.icon ?? 'home'} />
-                  </div>
+                  <CategoryTile icon={b.category?.icon ?? 'home'} />
                   <div className="item-main">
                     <span className="item-title">{b.name}</span>
                     <span className="item-sub">
@@ -342,13 +338,13 @@ function BillForm({ bill, draft, onDone }: { bill: BillDTO | null; draft: BillIn
       <div className="stack small muted" style={{ gap: 8 }}>
         Categoria
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Categoria">
-          <NewCategoryChip kind="EXPENSE" onCreated={setCategoryId} />
           {expenseCats.map((c) => (
-            <button key={c.id} type="button" className="chip row" style={{ gap: 6 }} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id === categoryId ? null : c.id)}>
+            <button key={c.id} type="button" className="chip cat" style={catVars(c.icon)} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id === categoryId ? null : c.id)}>
               <CategoryIcon icon={c.icon} size={16} />
               {c.name}
             </button>
           ))}
+          <NewCategoryChip kind="EXPENSE" onCreated={setCategoryId} />
         </div>
       </div>
 

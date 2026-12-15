@@ -1,10 +1,15 @@
-import { formatAmount, formatBRL } from '@financas/shared';
+import { addDays, formatAmount, formatBRL, localDate } from '@financas/shared';
+import { CalendarDays, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { catVars } from '../lib/category-color';
 import { useCategories, useCreateTransaction } from '../lib/queries';
 import { NewCategoryChip } from './CategoryForm';
+import { CategoryIcon } from './icons';
 import { Keypad, useCentsInput } from './Keypad';
 import { Sheet } from './Sheet';
 import { useToast } from './Toast';
+
+const dayMonth = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 interface Props {
   state: 'closed' | 'open' | 'closing';
@@ -19,6 +24,8 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
   const kindCats = categories?.filter((c) => c.kind === (kind === 'expense' ? 'EXPENSE' : 'INCOME')) ?? [];
   const { cents, setCents, press } = useCentsInput();
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [day, setDay] = useState(() => localDate(new Date()));
+  const [description, setDescription] = useState('');
   const create = useCreateTransaction();
   const toast = useToast();
 
@@ -28,6 +35,8 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
       setCents(0);
       setKind('expense');
       setCategoryId(null);
+      setDay(localDate(new Date()));
+      setDescription('');
       create.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -35,10 +44,14 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
 
   const selected = kindCats.find((c) => c.id === categoryId) ?? kindCats[0];
 
+  const today = localDate(new Date());
+  const short = dayMonth.format(new Date(`${day}T12:00:00Z`)).replace('.', '').replace(' de ', ' ');
+  const dayLabel = day === today ? `Hoje, ${short}` : day === addDays(today, -1) ? `Ontem, ${short}` : short;
+
   const save = () => {
     if (!cents || !selected) return;
     create.mutate(
-      { amountCents: cents, categoryId: selected.id, kind },
+      { amountCents: cents, categoryId: selected.id, kind, localDate: day, description: description.trim() || undefined },
       {
         onSuccess: () => {
           toast(kind === 'expense' ? `Gasto de ${formatBRL(cents)} adicionado` : `Entrada de ${formatBRL(cents)} adicionada`);
@@ -69,21 +82,48 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
         ))}
       </div>
       <div className="stack" style={{ alignItems: 'center', gap: 6, padding: '8px 0' }}>
-        <span className="num" style={{ fontSize: 52, fontWeight: 600, lineHeight: 1, color: !cents ? 'var(--ink-4)' : kind === 'income' ? 'var(--positive)' : 'var(--ink)', transition: 'color .2s ease' }} aria-live="polite">
+        <span className="num" style={{ fontSize: 44, fontWeight: 600, lineHeight: 1, color: !cents ? 'var(--ink-4)' : kind === 'income' ? 'var(--positive)' : 'var(--ink)', transition: 'color .2s ease' }} aria-live="polite">
           <span style={{ fontSize: 24, marginRight: 6, color: 'var(--ink-3)' }}>R$</span>
           {formatAmount(cents)}
+          <span className="caret" aria-hidden="true" />
         </span>
-        <span className="small muted">Hoje · {selected?.name ?? '…'}</span>
+        {/* O seletor de data do sistema fica por cima do chip, invisível */}
+        <label className="chip row" style={{ gap: 6, position: 'relative', marginTop: 8 }}>
+          <CalendarDays size={16} strokeWidth={1.8} aria-hidden="true" />
+          {dayLabel}
+          <input
+            type="date"
+            aria-label="Data"
+            value={day}
+            max={today}
+            onChange={(e) => setDay(e.target.value || today)}
+            onClick={(e) => e.currentTarget.showPicker?.()}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, border: 0 }}
+          />
+        </label>
       </div>
 
       <div className="chips" role="group" aria-label="Categoria">
-        <NewCategoryChip kind={kind === 'expense' ? 'EXPENSE' : 'INCOME'} onCreated={setCategoryId} />
         {kindCats.map((c) => (
-          <button key={c.id} type="button" className="chip" aria-pressed={c.id === selected?.id} onClick={() => setCategoryId(c.id)}>
+          <button key={c.id} type="button" className="chip cat" style={catVars(c.icon)} aria-pressed={c.id === selected?.id} onClick={() => setCategoryId(c.id)}>
+            <CategoryIcon icon={c.icon} size={16} />
             {c.name}
           </button>
         ))}
+        <NewCategoryChip kind={kind === 'expense' ? 'EXPENSE' : 'INCOME'} onCreated={setCategoryId} />
       </div>
+
+      <label className="search" style={{ background: 'var(--fill)', flexShrink: 0 }}>
+        <Tag size={16} strokeWidth={1.8} aria-hidden="true" />
+        <input
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          maxLength={200}
+          placeholder={kind === 'expense' ? 'Onde foi? (opcional)' : 'De onde veio? (opcional)'}
+          aria-label="Descrição"
+          enterKeyHint="done"
+        />
+      </label>
 
       <Keypad onPress={press} />
 

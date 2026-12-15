@@ -1,15 +1,17 @@
 import type { TransactionDTO } from '@financas/shared';
 import { addDays, addMonths, daysInMonth, localDate } from '@financas/shared';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronRight, Layers, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { catVars } from '../lib/category-color';
 import { Money } from '../lib/privacy';
-import { useAccounts, useCategories, useReview, useTransactions, type TxFilters } from '../lib/queries';
-import { OfflineBanner, PageHeader, TxRow } from '../ui/common';
+import { useAccounts, useCategories, useReview, useTransactions, useUnreviewedCount, type TxFilters } from '../lib/queries';
+import { OfflineBanner, TxRow } from '../ui/common';
+import { CategoryIcon } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
 import { useToast } from '../ui/Toast';
 
-const dayTitle = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' });
 const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 
 const TYPES = [
@@ -118,6 +120,7 @@ export function Transactions() {
   const { data: categories = [] } = useCategories();
   const filterSheet = useSheet();
   const review = useReview();
+  const pendingReview = useUnreviewedCount().data?.count ?? 0;
   const toast = useToast();
 
   const extraFilters = [period !== 'all' || custom, !!accountId, !!categoryId].filter(Boolean).length;
@@ -131,39 +134,19 @@ export function Transactions() {
     },
     accountId && { key: 'acc', label: accounts.find((a) => a.id === accountId)?.name ?? 'Conta', clear: () => setParam('accountId', null) },
   ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
-  // "terça-feira, 27 de outubro" -> "Terça-feira, 27 de outubro" (só a primeira letra)
+  // "Hoje · 15 dez", "Domingo · 13 dez"
   const label = (day: string) => {
-    if (day === today) return 'Hoje';
-    if (day === yesterday) return 'Ontem';
-    const s = dayTitle.format(new Date(`${day}T00:00:00Z`));
-    return s.charAt(0).toUpperCase() + s.slice(1);
+    const name = day === today ? 'Hoje' : day === yesterday ? 'Ontem' : weekday.format(new Date(`${day}T00:00:00Z`)).replace('-feira', '');
+    return `${name} · ${fmtShort(day)}`;
   };
 
   return (
-    <main className="page">
-      <PageHeader title="Movimentações" back="/" />
-      <OfflineBanner />
-
-      <div className="search fu">
-        <Search size={18} aria-hidden="true" />
-        <label className="visually-hidden" htmlFor="tx-search">
-          Buscar
-        </label>
-        <input
-          id="tx-search"
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar descrição, nota ou tag"
-          autoCorrect="off"
-          enterKeyHint="search"
-        />
-        {search && (
-          <button type="button" onClick={() => setSearch('')} aria-label="Limpar busca" style={{ minWidth: 32, minHeight: 32 }}>
-            <X size={18} aria-hidden="true" />
-          </button>
-        )}
+    <main className="page page-search">
+      <div className="stack fu" style={{ gap: 4 }}>
+        <h1 className="h1">Extrato</h1>
+        <span className="small muted">Movimentações de todas as contas</span>
       </div>
+      <OfflineBanner />
 
       <div className="chips fu" role="group" aria-label="Filtros" style={{ animationDelay: '40ms' }}>
         {TYPES.map((t) => (
@@ -201,7 +184,7 @@ export function Transactions() {
             onClick={() => setParam('type', type === 'expense' ? null : 'expense')}
           >
             <span className="small muted">Gastos</span>
-            <Money cents={totals.expenseCents} style={{ fontSize: 20, fontWeight: 600 }} />
+            <Money cents={totals.expenseCents} style={{ fontSize: 18, fontWeight: 600 }} />
           </button>
           <button
             type="button"
@@ -211,9 +194,21 @@ export function Transactions() {
             onClick={() => setParam('type', type === 'income' ? null : 'income')}
           >
             <span className="small muted">Entradas</span>
-            <Money cents={totals.incomeCents} style={{ fontSize: 20, fontWeight: 600, color: 'var(--positive)' }} />
+            <Money cents={totals.incomeCents} style={{ fontSize: 18, fontWeight: 600, color: 'var(--positive)' }} />
           </button>
         </div>
+      )}
+
+      {!unreviewed && pendingReview > 0 && (
+        <button type="button" className="list fu press" style={{ animationDelay: '100ms' }} onClick={() => setParam('unreviewed', '1')}>
+          <span className="item" style={{ padding: '10px 16px' }}>
+            <Layers size={18} strokeWidth={1.8} aria-hidden="true" />
+            <span className="item-main small" style={{ display: 'block' }}>
+              <strong style={{ fontWeight: 600 }}>{pendingReview} para revisar.</strong> <span className="muted">Ver só essas</span>
+            </span>
+            <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
+          </span>
+        </button>
       )}
 
       {unreviewed && items.length > 0 && (
@@ -237,7 +232,7 @@ export function Transactions() {
 
       {groupByDay(items).map((g, gi) => (
         <section key={g.day} className="stack" style={{ gap: 10 }} aria-label={label(g.day)}>
-          <h2 className="small muted" style={{ fontWeight: 500, paddingLeft: 4 }}>
+          <h2 className="overline">
             {label(g.day)}
           </h2>
           <div className="list">
@@ -264,6 +259,29 @@ export function Transactions() {
         </p>
       )}
 
+      <div className="search-dock">
+        <div className="search">
+          <Search size={18} aria-hidden="true" />
+          <label className="visually-hidden" htmlFor="tx-search">
+            Buscar
+          </label>
+          <input
+            id="tx-search"
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar estabelecimento, nota ou tag"
+            autoCorrect="off"
+            enterKeyHint="search"
+          />
+          {search && (
+            <button type="button" onClick={() => setSearch('')} aria-label="Limpar busca" style={{ minWidth: 32, minHeight: 32 }}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
       <Sheet state={filterSheet.state} onClose={filterSheet.close} title="Filtros">
         <FilterGroup label="Período">
           {PERIODS.map((p) => (
@@ -287,7 +305,8 @@ export function Transactions() {
             Todas
           </button>
           {categories.map((c) => (
-            <button key={c.id} type="button" className="chip" aria-pressed={categoryId === c.id} onClick={() => setParam('categoryId', c.id)}>
+            <button key={c.id} type="button" className="chip cat" style={catVars(c.icon)} aria-pressed={categoryId === c.id} onClick={() => setParam('categoryId', c.id)}>
+              <CategoryIcon icon={c.icon} size={16} />
               {c.name}
             </button>
           ))}

@@ -72,7 +72,7 @@ function Intro({ onNext }: { onNext: () => void }) {
 
         <div className="fb fu" style={{ position: 'absolute', right: 0, top: 168, animationDelay: '350ms' }}>
           <div className="row" style={{ width: 196, background: '#1C1E23', borderRadius: 22, padding: 14, gap: 12, boxShadow: '0 24px 48px rgba(0,0,0,.4)' }}>
-            <div className="tile tile-sm tile-accent">
+            <div className="tile tile-sm">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 4h2l2.4 11h10.8L20 7H6.4M9 20h.01M17 20h.01" />
               </svg>

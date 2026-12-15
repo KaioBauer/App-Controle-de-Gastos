@@ -1,0 +1,20 @@
+# Kaixa 2.0: regras do visual
+
+Fonte: canvas "Kaixa · Redesign 2.0" no Claude Design. Este resumo vale para qualquer tela nova.
+
+1. **Lime (`--acc`) só no botão + e na ação principal da tela** (e no cursor do campo de valor). Selos de período e status são neutros.
+2. **Verde = bom para você, vermelho ou âmbar = ruim.** Gasto que caiu é verde. Sempre com seta ou texto, nunca só cor.
+3. **Cada categoria tem cor e ícone fixos** em gráfico, chip, quadradinho e conta (`lib/category-color.ts`, classe `cat`).
+4. **Escala enxuta:** texto 12, 13, 15, 18, 24, 44; raios 10, 20, 999; espaços múltiplos de 4.
+5. **Listas legíveis:** nome limpo do estabelecimento (`lib/names.ts`); o texto do banco só aparece no detalhe.
+6. **Ajustes para pessoas:** credenciais e comandos ficam fora do caminho principal.
+
+Escuro é o padrão dos tokens; o claro vem do sistema ou da escolha em Ajustes (`lib/theme.ts`).
+Navegação: Início, Cartões, Análise, Extrato e o botão +. Orçamentos abre por Análise; Ajustes, pelo avatar.
+
+## Fases
+
+- [x] 1. Base visual, navegação e telas existentes
+- [ ] 2. Gestos: revisar em pilha, deslizar a linha, deslizar para confirmar, pilha de cartões, trocar de mês no saldo, desfazer
+- [ ] 3. Novas: previsão, calendário, assinaturas, revisão em lote, lançar por texto, orçamentos sugeridos, resumo da semana, Pergunte ao Kaixa
+- [ ] 4. Só com app nativo (Capacitor/Expo): vibração no iPhone, widgets, ações na notificação

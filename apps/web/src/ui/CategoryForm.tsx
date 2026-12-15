@@ -2,6 +2,7 @@ import type { CategoryDTO } from '@financas/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useCategoryAction } from '../lib/queries';
+import { catVars } from '../lib/category-color';
 import { CATEGORY_ICONS, CategoryIcon } from './icons';
 import { Sheet, useSheet } from './Sheet';
 import { useToast } from './Toast';
@@ -14,7 +15,7 @@ export function NewCategoryChip({ kind, onCreated }: { kind: 'EXPENSE' | 'INCOME
   const sheet = useSheet();
   return (
     <>
-      <button type="button" className="chip row" style={{ gap: 6, background: 'var(--accent)', color: 'var(--on-accent)' }} aria-label="Nova categoria" onClick={sheet.open}>
+      <button type="button" className="chip row" style={{ gap: 6 }} aria-label="Nova categoria" onClick={sheet.open}>
         <Plus size={16} strokeWidth={2} aria-hidden="true" />
         Nova
       </button>
@@ -59,7 +60,7 @@ export function CategoryForm({ category, kind, onDone, onCreated }: FormProps) {
   return (
     <form onSubmit={submit} className="stack" style={{ gap: 14 }}>
       <div className="row" style={{ gap: 12 }}>
-        <div className="tile tile-accent" style={{ width: 52, height: 52, borderRadius: 16 }}>
+        <div className="tile cat" style={{ width: 52, height: 52, ...catVars(icon) }}>
           <CategoryIcon icon={icon} size={24} />
         </div>
         <label className="stack small muted" style={{ gap: 6, flex: 1 }}>
@@ -85,14 +86,16 @@ export function CategoryForm({ category, kind, onDone, onCreated }: FormProps) {
               aria-checked={icon === k}
               aria-label={k}
               onClick={() => setIcon(k)}
-              className="press"
+              className="press cat"
               style={{
+                ...catVars(k),
                 height: 48,
                 borderRadius: 14,
                 display: 'grid',
                 placeItems: 'center',
-                background: icon === k ? 'var(--ink)' : 'var(--fill)',
-                color: icon === k ? 'var(--bg)' : 'var(--ink)',
+                border: `1px solid ${icon === k ? 'var(--cat)' : 'transparent'}`,
+                background: icon === k ? 'color-mix(in srgb, var(--cat) var(--tint), var(--surface))' : 'var(--fill)',
+                color: 'var(--cat)',
               }}
             >
               <CategoryIcon icon={k} />

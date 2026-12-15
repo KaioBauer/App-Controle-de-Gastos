@@ -4,7 +4,7 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { usePrivacy } from '../lib/privacy';
 import { useCompare, useReports } from '../lib/queries';
-import { CategoryIcon } from '../ui/icons';
+import { CategoryTile } from '../ui/icons';
 import { useToast } from '../ui/Toast';
 
 const MONTH_LETTER = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -18,7 +18,7 @@ export function Reports() {
   if (!data) return null;
   return (
     <>
-      <h2 className="h2" style={{ marginTop: 8 }}>
+      <h2 className="h2" style={{ marginTop: 8, paddingLeft: 4 }}>
         Relatórios
       </h2>
       <Cashflow data={data} />
@@ -60,8 +60,8 @@ function Cashflow({ data }: { data: ReportsDTO }) {
             style={{ flex: 1, minWidth: 0, height: '100%', alignItems: 'center', justifyContent: 'flex-end', gap: 6, opacity: i === sel ? 1 : 0.55, transition: 'opacity .2s' }}
           >
             <span className="row" style={{ alignItems: 'flex-end', gap: 2, height: 104, width: '100%', justifyContent: 'center' }}>
-              <span className="gy" style={{ width: '40%', maxWidth: 10, borderRadius: 4, background: 'var(--cat3)', height: Math.max(3, (r.incomeCents / max) * 104), animationDelay: `${i * 30}ms` }} />
-              <span className="gy" style={{ width: '40%', maxWidth: 10, borderRadius: 4, background: 'var(--cat2)', height: Math.max(3, (r.expenseCents / max) * 104), animationDelay: `${i * 30}ms` }} />
+              <span className="gy" style={{ width: '40%', maxWidth: 10, borderRadius: 4, background: 'var(--pos)', height: Math.max(3, (r.incomeCents / max) * 104), animationDelay: `${i * 30}ms` }} />
+              <span className="gy" style={{ width: '40%', maxWidth: 10, borderRadius: 4, background: 'var(--ink-3)', height: Math.max(3, (r.expenseCents / max) * 104), animationDelay: `${i * 30}ms` }} />
             </span>
             <span className="bar-label">{short(r.month)}</span>
           </button>
@@ -69,10 +69,10 @@ function Cashflow({ data }: { data: ReportsDTO }) {
       </div>
       <div className="row small muted" style={{ gap: 14 }}>
         <span className="row" style={{ gap: 6 }}>
-          <span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--cat3)' }} /> Entradas
+          <span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--pos)' }} /> Entradas
         </span>
         <span className="row" style={{ gap: 6 }}>
-          <span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--cat2)' }} /> Saídas
+          <span style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--ink-3)' }} /> Saídas
         </span>
       </div>
     </section>
@@ -104,9 +104,9 @@ function BalanceLine({ data }: { data: ReportsDTO }) {
       </div>
       <div style={{ position: 'relative' }}>
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" aria-hidden="true" style={{ overflow: 'visible' }}>
-          <polygon points={`0,${H} ${line} ${W},${H}`} fill="var(--cat4)" opacity="0.12" />
-          <polyline points={line} fill="none" stroke="var(--cat4)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="dr" />
-          {min < 0 && <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--c5)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
+          <polygon points={`0,${H} ${line} ${W},${H}`} fill="var(--ink)" opacity="0.12" />
+          <polyline points={line} fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="dr" />
+          {min < 0 && <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--ink-4)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
         </svg>
         {/* Ponto fora do SVG: com preserveAspectRatio="none" um círculo viraria elipse */}
         <span
@@ -120,7 +120,7 @@ function BalanceLine({ data }: { data: ReportsDTO }) {
             marginLeft: -6,
             marginTop: -6,
             borderRadius: 6,
-            background: 'var(--accent)',
+            background: 'var(--ink)',
             border: '2px solid var(--surface)',
             transition: 'left .3s var(--ease), top .3s var(--ease)',
             pointerEvents: 'none',
@@ -167,7 +167,7 @@ function CompareMonths() {
     >
       {options.map((m) => (
         <option key={m} value={m}>
-          {longMonth(m)}
+          {cap(monthName(m)).slice(0, 3)} {m.slice(0, 4)}
         </option>
       ))}
     </select>
@@ -192,9 +192,7 @@ function CompareMonths() {
           <div className="stack" style={{ gap: 2 }}>
             {data.rows.slice(0, 8).map((r) => (
               <div key={r.id} className="row" style={{ gap: 10, padding: '8px 0' }}>
-                <span className="tile tile-sm">
-                  <CategoryIcon icon={r.icon} size={18} />
-                </span>
+                <CategoryTile icon={r.icon} small />
                 <span className="item-main">
                   <span className="item-title" style={{ fontSize: 14 }}>
                     {r.name}
@@ -265,7 +263,7 @@ function ExportCsv() {
           </button>
         ))}
       </div>
-      <button type="button" className="btn" onClick={download} disabled={busy}>
+      <button type="button" className="btn btn-2" onClick={download} disabled={busy}>
         <Download size={18} strokeWidth={2} aria-hidden="true" />
         {busy ? 'Gerando…' : 'Exportar CSV'}
       </button>

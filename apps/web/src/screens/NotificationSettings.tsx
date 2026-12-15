@@ -97,7 +97,7 @@ export function NotificationSettings() {
         <div className="stack" style={{ gap: 8 }}>
           <div className="list">
             <div className="item">
-              <span className="tile tile-accent">
+              <span className="tile">
                 <Smartphone size={20} strokeWidth={1.8} aria-hidden="true" />
               </span>
               <span className="item-main">
@@ -116,11 +116,11 @@ export function NotificationSettings() {
             <span className="item-main">
               <span className="item-title">Este aparelho</span>
             </span>
-            <span className={`tag ${state === 'subscribed' ? '' : 'tag-muted'}`}>{state ? STATE_LABEL[state] : '…'}</span>
+            <span className={`tag ${state === 'subscribed' ? 'tag-pos' : ''}`}>{state ? STATE_LABEL[state] : '…'}</span>
           </div>
           {canEnable && (
             <button type="button" className="item" onClick={enable}>
-              <span className="tile tile-accent">
+              <span className="tile">
                 <BellRing size={20} strokeWidth={1.8} aria-hidden="true" />
               </span>
               <span className="item-main">

@@ -1,9 +1,10 @@
 import type { TransactionDTO } from '@financas/shared';
-import { ChevronLeft, WifiOff } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, WifiOff } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useOnline } from '../lib/platform';
 import { Money } from '../lib/privacy';
-import { CategoryIcon } from './icons';
+import { cleanName } from '../lib/names';
+import { CategoryTile } from './icons';
 import { useOpenTransaction } from './TransactionSheet';
 
 /** Cabeçalho das telas internas: voltar + título grande. */
@@ -48,23 +49,21 @@ export function relativeDay(localDate: string, iso: string, today: string, yeste
 export function TxRow({ tx, meta, isNew, delay }: { tx: TransactionDTO; meta: string; isNew?: boolean; delay?: number }) {
   const open = useOpenTransaction();
   const income = tx.amountCents > 0 && !tx.isTransfer;
-  // Estorno numa categoria de gasto: valor em verde, mas com o ícone da categoria
-  const incomeIcon = income && (!tx.category || tx.category.kind === 'INCOME');
+  const name = cleanName(tx.description);
   return (
     <button
       type="button"
       className={`item ${isNew ? 'newrow' : 'fu'}`}
       style={{ animationDelay: `${isNew ? 0 : (delay ?? 0)}ms` }}
       onClick={() => open?.(tx)}
-      aria-label={`${tx.description}${tx.reviewed ? '' : ', não revisada'}`}
+      aria-label={`${name}${tx.reviewed ? '' : ', não revisada'}`}
     >
-      <div className={`tile ${incomeIcon ? 'tile-accent' : ''}`} style={{ position: 'relative' }}>
-        <CategoryIcon icon={incomeIcon ? 'income' : tx.category?.icon} />
+      <CategoryTile icon={tx.category?.icon ?? (income ? 'income' : undefined)}>
         {!tx.reviewed && <span className="unreviewed-dot" aria-hidden="true" />}
-      </div>
+      </CategoryTile>
       <div className="item-main">
-        <span className="item-title">{tx.description}</span>
-        <span className="item-sub">{meta}</span>
+        <span className="item-title">{name}</span>
+        <span className="item-sub" style={{ whiteSpace: 'nowrap' }}>{meta}</span>
       </div>
       <Money
         cents={tx.amountCents}
@@ -73,6 +72,19 @@ export function TxRow({ tx, meta, isNew, delay }: { tx: TransactionDTO; meta: st
         style={{ color: income ? 'var(--positive)' : tx.isTransfer ? 'var(--ink-2)' : 'var(--ink)' }}
       />
     </button>
+  );
+}
+
+/** Variação de gasto: verde quando caiu (bom), vermelho quando subiu. */
+export function DeltaTag({ pct, previousName }: { pct: number; previousName: string }) {
+  if (pct === 0) return <span className="tag">igual a {previousName}</span>;
+  const Arrow = pct < 0 ? ArrowDown : ArrowUp;
+  return (
+    <span className={`tag ${pct < 0 ? 'tag-pos' : 'tag-neg'}`}>
+      <Arrow size={12} strokeWidth={2.4} aria-hidden="true" />
+      {pct < 0 ? '−' : '+'}
+      {Math.abs(pct)}% vs. {previousName}
+    </span>
   );
 }
 

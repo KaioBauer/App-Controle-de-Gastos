@@ -1,26 +1,73 @@
-import type { BudgetDTO, CategoryDTO } from '@financas/shared';
-import { formatAmount, formatBRL, monthName } from '@financas/shared';
+import type { BudgetDTO, BudgetsDTO, CategoryDTO } from '@financas/shared';
+import { daysInMonth, formatAmount, formatBRL, localDate, monthName } from '@financas/shared';
 import { ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { catVars } from '../lib/category-color';
 import { Money, usePrivacy } from '../lib/privacy';
 import { useBudgets, useDeleteBudget, useSetBudget } from '../lib/queries';
 import { NewCategoryChip } from '../ui/CategoryForm';
-import { OfflineBanner } from '../ui/common';
-import { CategoryIcon } from '../ui/icons';
+import { Ring } from '../ui/charts';
+import { OfflineBanner, PageHeader } from '../ui/common';
+import { CategoryIcon, CategoryTile } from '../ui/icons';
 import { Keypad, useCentsInput } from '../ui/Keypad';
 import { Sheet, useSheet } from '../ui/Sheet';
 import { useToast } from '../ui/Toast';
 import { Goals } from './Goals';
 
-const BAR_COLOR = { ok: 'var(--accent)', warn: 'var(--accent)', full: 'var(--c3)', over: 'var(--ink)' } as const;
+/** Âmbar a partir de 80% do limite, vermelho quando passa; abaixo disso, a cor da categoria. */
+const budgetColor = (b: BudgetDTO) => (b.status === 'over' ? 'var(--danger)' : b.pct >= 80 ? 'var(--warn)' : 'var(--cat)');
 
 function BudgetTag({ b }: { b: BudgetDTO }) {
   const { hidden } = usePrivacy();
-  if (b.status === 'over') {
-    return <span className="tag tag-strong">Acima {hidden ? 'R$ ••••' : formatBRL(b.spentCents - b.limitCents)}</span>;
-  }
-  return <span className={`tag ${b.status === 'warn' ? '' : 'tag-muted'}`}>{Math.round(b.pct)}%</span>;
+  if (b.status === 'over') return <span className="tag tag-neg">{hidden ? 'R$ ••••' : formatBRL(b.spentCents - b.limitCents)} acima</span>;
+  if (b.pct >= 80) return <span className="tag tag-warn">{Math.round(b.pct)}%</span>;
+  return <span className="small muted num">{Math.round(b.pct)}%</span>;
+}
+
+/** Total do mês + anéis das categorias mais perto do limite. */
+function BudgetSummary({ data }: { data: BudgetsDTO }) {
+  const day = Number(localDate(new Date()).slice(8, 10));
+  const daysLeft = daysInMonth(data.month) - day;
+  const over = data.budgets.filter((b) => b.status === 'over').length;
+  const pct = data.totalLimitCents > 0 ? (data.totalSpentCents / data.totalLimitCents) * 100 : 0;
+  const month = monthName(data.month);
+  const top = [...data.budgets].sort((a, b) => b.pct - a.pct).slice(0, 4);
+  return (
+    <section className="card-lg stack fu" style={{ gap: 14 }} aria-label="Resumo dos orçamentos">
+      <div className="between">
+        <span className="small muted">
+          {month.charAt(0).toUpperCase() + month.slice(1)} · {daysLeft === 0 ? 'último dia' : daysLeft === 1 ? '1 dia restante' : `${daysLeft} dias restantes`}
+        </span>
+        {over > 0 && (
+          <span className="tag tag-neg">
+            {over} {over === 1 ? 'estourado' : 'estourados'}
+          </span>
+        )}
+      </div>
+      <span>
+        <Money cents={data.totalSpentCents} style={{ fontSize: 24, fontWeight: 600 }} />{' '}
+        <span className="small muted">
+          de <Money cents={data.totalLimitCents} />
+        </span>
+      </span>
+      <div className="track" role="progressbar" aria-label="Total dos orçamentos" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="gx" style={{ width: `${Math.min(100, pct)}%`, background: pct > 100 ? 'var(--danger)' : pct >= 80 ? 'var(--warn)' : undefined }} />
+      </div>
+      {top.length > 1 && (
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${top.length}, minmax(0, 1fr))`, gap: 8 }}>
+          {top.map((b) => (
+            <span key={b.categoryId} className="stack cat" style={{ ...catVars(b.icon), alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <Ring pct={b.pct} color={budgetColor(b)} label={b.name} />
+              <span className="muted" style={{ fontSize: 12, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {b.name}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function Budgets() {
@@ -37,17 +84,9 @@ export function Budgets() {
     sheet.open();
   };
 
-  const left = data ? Math.max(0, data.totalLimitCents - data.totalSpentCents) : 0;
   return (
     <main className="page">
-      <div className="stack fu" style={{ gap: 6 }}>
-        <h1 className="h1">Orçamentos</h1>
-        {data && data.budgets.length > 0 && (
-          <span className="muted" style={{ fontSize: 15 }}>
-            Restam <Money cents={left} style={{ color: 'var(--ink)', fontWeight: 600 }} /> para {monthName(data.month)}
-          </span>
-        )}
-      </div>
+      <PageHeader title="Orçamentos" back="/analise" />
       <OfflineBanner />
 
       {error && !data && <p className="muted">Não foi possível carregar. {error.message}</p>}
@@ -59,50 +98,49 @@ export function Budgets() {
         </div>
       )}
 
-      <div className="stack" style={{ gap: 12 }}>
-        {data?.budgets.map((b, i) => (
-          <button
-            key={b.categoryId}
-            type="button"
-            className="card stack fu press"
-            onClick={() => openEdit(b)}
-            style={{ animationDelay: `${80 + i * 70}ms`, gap: 14, padding: 18, textAlign: 'left' }}
-            aria-label={`${b.name}: editar orçamento`}
-          >
-            <div className="row" style={{ gap: 12, width: '100%' }}>
-              <div className="tile tile-sm">
-                <CategoryIcon icon={b.icon} size={18} />
-              </div>
-              <div className="item-main" style={{ gap: 2 }}>
-                <span className="item-title">{b.name}</span>
-                <span className="small muted">
-                  <Money cents={b.spentCents} /> de <Money cents={b.limitCents} />
+      {data && data.budgets.length > 0 && (
+        <>
+          <BudgetSummary data={data} />
+          <div className="section-title">
+            <h2 className="h2">Por categoria</h2>
+            <span className="small muted">
+              {data.budgets.length} {data.budgets.length === 1 ? 'orçamento' : 'orçamentos'}
+            </span>
+          </div>
+          <div className="list fu">
+            {data.budgets.map((b, i) => (
+              <button
+                key={b.categoryId}
+                type="button"
+                className="item cat"
+                onClick={() => openEdit(b)}
+                style={{ ...catVars(b.icon), flexWrap: 'wrap', rowGap: 12, padding: '14px 16px' }}
+                aria-label={`${b.name}: editar orçamento`}
+              >
+                <CategoryTile icon={b.icon} />
+                <span className="item-main" style={{ gap: 2 }}>
+                  <span className="item-title">{b.name}</span>
+                  <span className="small muted">
+                    <Money cents={b.spentCents} style={{ color: 'var(--ink)', fontWeight: 500 }} /> de <Money cents={b.limitCents} />
+                  </span>
                 </span>
-              </div>
-              <BudgetTag b={b} />
-            </div>
-            <div
-              className="track"
-              style={{ width: '100%' }}
-              role="progressbar"
-              aria-valuenow={Math.round(b.pct)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={`${b.name}: ${Math.round(b.pct)}% do orçamento`}
-            >
-              <div className="gx" style={{ width: `${Math.min(100, b.pct)}%`, background: BAR_COLOR[b.status], animationDelay: `${300 + i * 70}ms` }} />
-            </div>
-            {b.status !== 'over' && b.projectedCents > b.limitCents && (
-              <span className="small muted">
-                No ritmo atual: <Money cents={b.projectedCents} /> até o fim do mês
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+                <BudgetTag b={b} />
+                <div className="track" style={{ width: '100%', height: 6 }}>
+                  <div className="gx" style={{ width: `${Math.min(100, b.pct)}%`, background: budgetColor(b), animationDelay: `${200 + i * 40}ms` }} />
+                </div>
+                {b.status !== 'over' && b.projectedCents > b.limitCents && (
+                  <span className="small muted" style={{ width: '100%' }}>
+                    No ritmo atual: <Money cents={b.projectedCents} /> até o fim do mês
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {data && data.available.length > 0 && (
-        <button type="button" className="btn fu" onClick={openNew} style={{ background: 'var(--surface)', color: 'var(--ink)' }}>
+        <button type="button" className="btn fu" onClick={openNew} style={data.budgets.length > 0 ? { background: 'var(--fill)', color: 'var(--ink)' } : undefined}>
           <Plus size={20} strokeWidth={2} aria-hidden="true" />
           Novo orçamento
         </button>
@@ -172,12 +210,13 @@ function BudgetSheet({
 
       {!editing && (
         <div className="chips" role="group" aria-label="Categoria">
-          <NewCategoryChip kind="EXPENSE" onCreated={setCategoryId} />
           {available.map((c) => (
-            <button key={c.id} type="button" className="chip" aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
+            <button key={c.id} type="button" className="chip cat" style={catVars(c.icon)} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
+              <CategoryIcon icon={c.icon} size={16} />
               {c.name}
             </button>
           ))}
+          <NewCategoryChip kind="EXPENSE" onCreated={setCategoryId} />
         </div>
       )}
 

@@ -9,7 +9,7 @@ const TABS = [
   { to: '/', label: 'Início', icon: 'home', end: true },
   { to: '/cartoes', label: 'Cartões', icon: 'card' },
   { to: '/analise', label: 'Análise', icon: 'chart' },
-  { to: '/orcamentos', label: 'Orçamentos', icon: 'target' },
+  { to: '/transacoes', label: 'Extrato', icon: 'list' },
 ] as const;
 
 /** Aba só com o ícone: 22px de ícone + 11px de cada lado. */
@@ -18,6 +18,8 @@ const LABEL_GAP = 6;
 const BAR_PADDING = 6;
 
 function tabIndexFor(pathname: string) {
+  // Orçamentos e metas abrem por dentro de Análise
+  if (pathname === '/orcamentos') return 2;
   const i = TABS.findIndex((t) => ('end' in t ? pathname === t.to : pathname === t.to || pathname.startsWith(`${t.to}/`)));
   return i;
 }
@@ -90,7 +92,7 @@ export function Dock() {
     setPending(null);
   }, [pathname]);
 
-  // Fora das abas (Movimentações, Contas…) nenhuma fica aberta: só os ícones
+  // Fora das abas (Contas…) nenhuma fica aberta: só os ícones
   const layout = size ? computeLayout(size.bar, size.labels, active) : null;
   const pillX = layout && active >= 0 ? layout.xs[active]! : 0;
   const pillW = layout && active >= 0 ? layout.widths[active]! : ICON_TAB;
@@ -98,7 +100,8 @@ export function Dock() {
   const go = (e: MouseEvent, i: number) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    if (i === routeIndex) return;
+    // Na própria aba não há troca; em Orçamentos, tocar em Análise volta para ela
+    if (TABS[i]!.to === pathname) return;
     flushSync(() => setPending(i));
     // Força o cálculo de estilo: a transição começa antes do trabalho de montar a tela nova
     void nav.current?.getBoundingClientRect();

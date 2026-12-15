@@ -61,7 +61,7 @@ interface MoneyProps {
   cents: number;
   /** "auto": − para saídas e + para entradas; "none": só o módulo */
   sign?: 'auto' | 'none';
-  /** Mostra "R$" menor e mais claro, separado do número */
+  /** Valor de destaque: "R$" e centavos menores e mais claros */
   splitSymbol?: boolean;
   symbolStyle?: CSSProperties;
   className?: string;
@@ -81,8 +81,9 @@ export function Money({ cents, sign = 'none', splitSymbol, symbolStyle, classNam
         {splitSymbol ? (
           <>
             {prefix}
-            <span style={{ marginRight: 6, ...symbolStyle }}>R$</span>
-            {value}
+            <span style={{ marginRight: '0.12em', fontSize: '0.42em', fontWeight: 500, color: 'var(--ink-3)', ...symbolStyle }}>R$</span>
+            {hidden ? value : value.slice(0, -3)}
+            {!hidden && <span style={{ fontSize: '0.52em', color: 'var(--ink-2)' }}>{value.slice(-3)}</span>}
           </>
         ) : (
           `${prefix}R$ ${value}`

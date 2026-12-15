@@ -1,15 +1,50 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bell, CalendarClock, ChevronRight, EyeOff, Landmark, LogOut, ScanFace, Shapes, Wand2 } from 'lucide-react';
+import { Bell, CalendarClock, ChevronRight, EyeOff, Landmark, LogOut, Moon, Shapes, ShieldCheck, Wand2, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, clearOfflineData } from '../lib/api';
 import { setBadge } from '../lib/platform';
 import { usePrivacy } from '../lib/privacy';
+import { readTheme, saveTheme, type Theme } from '../lib/theme';
 import { OfflineBanner, PageHeader, Switch } from '../ui/common';
 
 const buildDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
+const THEMES: { id: Theme; label: string }[] = [
+  { id: 'auto', label: 'Automático' },
+  { id: 'light', label: 'Claro' },
+  { id: 'dark', label: 'Escuro' },
+];
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className="stack fu" style={{ gap: 10 }} aria-label={label}>
+      <h2 className="overline">{label}</h2>
+      <div className="list">{children}</div>
+    </section>
+  );
+}
+
+function Row({ to, icon: Icon, title, sub }: { to: string; icon: LucideIcon; title: string; sub: string }) {
+  return (
+    <Link to={to} className="item">
+      <span className="tile">
+        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+      <span className="item-main">
+        <span className="item-title">{title}</span>
+        <span className="item-sub">{sub}</span>
+      </span>
+      <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
+    </Link>
+  );
+}
+
 export function Settings() {
   const qc = useQueryClient();
+  const me = qc.getQueryData<{ username: string; appLock?: boolean }>(['me']);
+  const name = me?.username ? me.username.charAt(0).toUpperCase() + me.username.slice(1) : '';
+  const [theme, setTheme] = useState(readTheme);
   const { hidden, toggle } = usePrivacy();
 
   const logout = useMutation({
@@ -28,76 +63,35 @@ export function Settings() {
       <PageHeader title="Ajustes" back="/" />
       <OfflineBanner />
 
-      <div className="list fu" style={{ animationDelay: '60ms' }}>
-        <Link to="/ajustes/notificacoes" className="item">
-          <span className="tile">
-            <Bell size={20} strokeWidth={1.8} aria-hidden="true" />
+      <Link to="/ajustes/seguranca" className="list fu press">
+        <span className="item" style={{ padding: 16 }}>
+          <span className="avatar" aria-hidden="true">
+            {name.charAt(0) || 'K'}
           </span>
           <span className="item-main">
-            <span className="item-title">Notificações</span>
-            <span className="item-sub">Push, teste e aparelhos</span>
+            <span style={{ fontSize: 18, fontWeight: 600 }}>{name}</span>
+            <span className="item-sub">{me?.appLock ? 'Entrando com Face ID' : 'Senha e Face ID'}</span>
           </span>
-          <ChevronRight className="item-chevron" size={20} aria-hidden="true" />
-        </Link>
-        <Link to="/ajustes/conexoes" className="item">
-          <span className="tile">
-            <Landmark size={20} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="item-main">
-            <span className="item-title">Conexões bancárias</span>
-            <span className="item-sub">Meu Pluggy: status e sincronização</span>
-          </span>
-          <ChevronRight className="item-chevron" size={20} aria-hidden="true" />
-        </Link>
-      </div>
+          <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
+        </span>
+      </Link>
 
-      <div className="list fu" style={{ animationDelay: '90ms' }}>
-        <Link to="/ajustes/seguranca" className="item">
-          <span className="tile">
-            <ScanFace size={20} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="item-main">
-            <span className="item-title">Segurança</span>
-            <span className="item-sub">Entrar com Face ID</span>
-          </span>
-          <ChevronRight className="item-chevron" size={20} aria-hidden="true" />
-        </Link>
-        <Link to="/ajustes/categorias" className="item">
-          <span className="tile">
-            <Shapes size={20} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="item-main">
-            <span className="item-title">Categorias</span>
-            <span className="item-sub">Nomes, ícones e categorias suas</span>
-          </span>
-          <ChevronRight className="item-chevron" size={20} aria-hidden="true" />
-        </Link>
-        <Link to="/contas" className="item">
-          <span className="tile">
-            <CalendarClock size={20} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="item-main">
-            <span className="item-title">Contas a pagar</span>
-            <span className="item-sub">Vencimentos e pagamentos recorrentes</span>
-          </span>
-          <ChevronRight className="item-chevron" size={20} aria-hidden="true" />
-        </Link>
-        <Link to="/ajustes/regras" className="item">
-          <span className="tile">
-            <Wand2 size={20} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="item-main">
-            <span className="item-title">Regras de categoria</span>
-            <span className="item-sub">Categorias automáticas por estabelecimento</span>
-          </span>
-          <ChevronRight className="item-chevron" size={20} aria-hidden="true" />
-        </Link>
-      </div>
+      <Group label="Conta e dados">
+        <Row to="/ajustes/conexoes" icon={Landmark} title="Conexões bancárias" sub="Status e sincronização" />
+        <Row to="/ajustes/notificacoes" icon={Bell} title="Notificações" sub="Faturas, orçamentos e resumo semanal" />
+        <Row to="/ajustes/seguranca" icon={ShieldCheck} title="Segurança" sub="Face ID neste aparelho" />
+      </Group>
 
-      <div className="list fu" style={{ animationDelay: '120ms' }}>
+      <Group label="Organização">
+        <Row to="/ajustes/categorias" icon={Shapes} title="Categorias" sub="Nomes e ícones" />
+        <Row to="/ajustes/regras" icon={Wand2} title="Regras de categoria" sub="Categorias automáticas por estabelecimento" />
+        <Row to="/contas" icon={CalendarClock} title="Contas a pagar" sub="Vencimentos e recorrentes" />
+      </Group>
+
+      <Group label="Preferências">
         <button type="button" className="item" role="switch" aria-checked={hidden} onClick={toggle}>
           <span className="tile">
-            <EyeOff size={20} strokeWidth={1.8} aria-hidden="true" />
+            <EyeOff size={18} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <span className="item-main">
             <span className="item-title">Ocultar valores</span>
@@ -105,12 +99,37 @@ export function Settings() {
           </span>
           <Switch checked={hidden} />
         </button>
-      </div>
+        <div className="item" style={{ flexWrap: 'wrap', rowGap: 12 }}>
+          <span className="tile">
+            <Moon size={18} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+          <span className="item-main">
+            <span className="item-title">Tema</span>
+          </span>
+          <div className="segmented" role="group" aria-label="Tema" style={{ width: '100%', background: 'var(--fill)' }}>
+            <div className="seg-i" style={{ width: 'calc((100% - 8px) / 3)', transform: `translateX(${THEMES.findIndex((t) => t.id === theme) * 100}%)` }} />
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className="seg"
+                aria-pressed={theme === t.id}
+                onClick={() => {
+                  saveTheme(t.id);
+                  setTheme(t.id);
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Group>
 
-      <div className="list fu" style={{ animationDelay: '180ms' }}>
+      <div className="list fu">
         <button type="button" className="item" onClick={() => logout.mutate()} disabled={logout.isPending}>
           <span className="tile" style={{ color: 'var(--danger)' }}>
-            <LogOut size={20} strokeWidth={1.8} aria-hidden="true" />
+            <LogOut size={18} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <span className="item-main">
             <span className="item-title" style={{ color: 'var(--danger)' }}>

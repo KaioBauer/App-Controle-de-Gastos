@@ -1,6 +1,6 @@
 import type { ConnectionDTO, ConnectionHealth } from '@financas/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Landmark, Plus, RefreshCw, Trash2, Webhook } from 'lucide-react';
+import { ChevronDown, KeyRound, Landmark, Plus, RefreshCw, Trash2, Webhook } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { Money } from '../lib/privacy';
@@ -10,11 +10,11 @@ import { Sheet, useSheet } from '../ui/Sheet';
 import { useToast } from '../ui/Toast';
 
 const HEALTH: Record<ConnectionHealth, { label: string; cls: string }> = {
-  ok: { label: 'Conectado', cls: '' },
-  syncing: { label: 'Sincronizando', cls: 'tag-muted' },
-  expiring: { label: 'Renovar em breve', cls: 'tag-strong' },
-  expired: { label: 'Consentimento expirado', cls: 'tag-strong' },
-  error: { label: 'Erro', cls: 'tag-strong' },
+  ok: { label: 'Conectado', cls: 'tag-pos' },
+  syncing: { label: 'Sincronizando', cls: '' },
+  expiring: { label: 'Renovar em breve', cls: 'tag-warn' },
+  expired: { label: 'Consentimento expirado', cls: 'tag-neg' },
+  error: { label: 'Erro', cls: 'tag-neg' },
 };
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
@@ -48,8 +48,6 @@ export function Connections() {
 
       {error && !data && <p className="muted">Não foi possível carregar. {error.message}</p>}
 
-      <PluggyCredentials />
-
       {data?.configured && data.connections.length === 0 && (
         <div className="card-lg empty fu">
           <span style={{ color: 'var(--ink)', fontWeight: 600 }}>Nenhum banco conectado</span>
@@ -65,7 +63,7 @@ export function Connections() {
           <section key={c.itemId} className="card-lg stack fu" style={{ gap: 14, animationDelay: `${i * 70}ms` }} aria-label={c.connectorName}>
             <div className="row" style={{ gap: 12 }}>
               {c.connectorImage ? (
-                <img src={c.connectorImage} alt="" width={44} height={44} style={{ borderRadius: 14, background: '#fff', objectFit: 'contain', flexShrink: 0 }} />
+                <img src={c.connectorImage} alt="" width={40} height={40} style={{ borderRadius: 10, background: '#fff', objectFit: 'contain', flexShrink: 0 }} />
               ) : (
                 <span className="tile">
                   <Landmark size={20} strokeWidth={1.8} aria-hidden="true" />
@@ -145,38 +143,53 @@ export function Connections() {
         </button>
       )}
 
-      {data?.configured && (
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="list">
-            <button
-              type="button"
-              className="item"
-              disabled={webhook.isPending || !data.webhookConfigured}
-              onClick={() =>
-                webhook.mutate(undefined, {
-                  onSuccess: () => toast('Webhook registrado na Pluggy'),
-                })
-              }
-            >
-              <span className="tile">
-                <Webhook size={20} strokeWidth={1.8} aria-hidden="true" />
-              </span>
-              <span className="item-main">
-                <span className="item-title">{webhook.isPending ? 'Registrando…' : 'Registrar webhook'}</span>
-                <span className="item-sub">Atualizações em tempo real (só no servidor com HTTPS)</span>
-              </span>
-            </button>
-          </div>
-          {webhook.error ? (
-            <Note danger>{webhook.error.message}</Note>
-          ) : webhook.data ? (
-            <Note>Webhook ativo em {webhook.data.url}</Note>
-          ) : !data.webhookConfigured ? (
-            <Note>Defina PLUGGY_WEBHOOK_SECRET no .env para ativar. Enquanto isso, o app sincroniza sozinho a cada hora.</Note>
-          ) : (
-            <Note>Sem webhook, o app sincroniza sozinho a cada hora.</Note>
+      {/* Sem credencial nada funciona: aí a seção já vem aberta */}
+      {data && (
+        <details className="advanced fu" open={!data.configured}>
+          <summary className="press">
+            <span className="overline">Para quem mexe no servidor</span>
+            <span className="row small" style={{ gap: 4, fontWeight: 600 }}>
+              Avançado
+              <ChevronDown size={16} aria-hidden="true" />
+            </span>
+          </summary>
+          <div className="stack" style={{ gap: 16 }}>
+            <PluggyCredentials />
+          {data?.configured && (
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="list">
+                <button
+                  type="button"
+                  className="item"
+                  disabled={webhook.isPending || !data.webhookConfigured}
+                  onClick={() =>
+                    webhook.mutate(undefined, {
+                      onSuccess: () => toast('Webhook registrado na Pluggy'),
+                    })
+                  }
+                >
+                  <span className="tile">
+                    <Webhook size={20} strokeWidth={1.8} aria-hidden="true" />
+                  </span>
+                  <span className="item-main">
+                    <span className="item-title">{webhook.isPending ? 'Registrando…' : 'Registrar webhook'}</span>
+                    <span className="item-sub">Atualizações em tempo real (só no servidor com HTTPS)</span>
+                  </span>
+                </button>
+              </div>
+              {webhook.error ? (
+                <Note danger>{webhook.error.message}</Note>
+              ) : webhook.data ? (
+                <Note>Webhook ativo em {webhook.data.url}</Note>
+              ) : !data.webhookConfigured ? (
+                <Note>Defina PLUGGY_WEBHOOK_SECRET no .env para ativar. Enquanto isso, o app sincroniza sozinho a cada hora.</Note>
+              ) : (
+                <Note>Sem webhook, o app sincroniza sozinho a cada hora.</Note>
+              )}
+            </div>
           )}
-        </div>
+          </div>
+        </details>
       )}
 
       <AddConnectionSheet state={addSheet.state} onClose={addSheet.close} />
