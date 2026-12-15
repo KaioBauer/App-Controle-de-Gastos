@@ -490,7 +490,8 @@ a.item:active { background: var(--fill); }
 .fab:active { transform: scale(0.9) rotate(90deg); }
 
 /* Bottom sheet */
-.backdrop { position: fixed; inset: 0; z-index: 40; background: var(--scrim); animation: fade 0.3s ease both; }
+/* Mesmo z-index do .sheet: com folhas empilhadas, a ordem no DOM põe este fundo sobre a folha de baixo */
+.backdrop { position: fixed; inset: 0; z-index: 41; background: var(--scrim); animation: fade 0.3s ease both; }
 .backdrop.out { animation: fadeOut 0.26s ease both; }
 .sheet {
   position: fixed;

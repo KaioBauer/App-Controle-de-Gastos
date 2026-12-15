@@ -174,7 +174,7 @@ export function useCategoryAction() {
         | { type: 'create'; name: string; icon: string; kind: 'EXPENSE' | 'INCOME' }
         | { type: 'update'; id: string; name: string; icon: string }
         | { type: 'delete'; id: string },
-    ): Promise<{ uncategorized?: number }> => {
+    ): Promise<{ id?: string; uncategorized?: number }> => {
       if (a.type === 'create') return api('/categories', { method: 'POST', body: { name: a.name, icon: a.icon, kind: a.kind } });
       if (a.type === 'update') return api(`/categories/${a.id}`, { method: 'PATCH', body: { name: a.name, icon: a.icon } });
       return api(`/categories/${a.id}`, { method: 'DELETE' });

@@ -1,6 +1,7 @@
 import { formatAmount, formatBRL } from '@financas/shared';
 import { useEffect, useState } from 'react';
 import { useCategories, useCreateTransaction } from '../lib/queries';
+import { NewCategoryChip } from './CategoryForm';
 import { Keypad, useCentsInput } from './Keypad';
 import { Sheet } from './Sheet';
 import { useToast } from './Toast';
@@ -76,6 +77,7 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
       </div>
 
       <div className="chips" role="group" aria-label="Categoria">
+        <NewCategoryChip kind={kind === 'expense' ? 'EXPENSE' : 'INCOME'} onCreated={setCategoryId} />
         {kindCats.map((c) => (
           <button key={c.id} type="button" className="chip" aria-pressed={c.id === selected?.id} onClick={() => setCategoryId(c.id)}>
             {c.name}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Money, usePrivacy } from '../lib/privacy';
 import { useBudgets, useDeleteBudget, useSetBudget } from '../lib/queries';
+import { NewCategoryChip } from '../ui/CategoryForm';
 import { OfflineBanner } from '../ui/common';
 import { CategoryIcon } from '../ui/icons';
 import { Keypad, useCentsInput } from '../ui/Keypad';
@@ -171,6 +172,7 @@ function BudgetSheet({
 
       {!editing && (
         <div className="chips" role="group" aria-label="Categoria">
+          <NewCategoryChip kind="EXPENSE" onCreated={setCategoryId} />
           {available.map((c) => (
             <button key={c.id} type="button" className="chip" aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
               {c.name}

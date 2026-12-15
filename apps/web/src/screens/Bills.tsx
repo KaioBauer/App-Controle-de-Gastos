@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Money } from '../lib/privacy';
 import { useBillAction, useBills, useCategories, useSaveBill, type BillInput } from '../lib/queries';
+import { NewCategoryChip } from '../ui/CategoryForm';
 import { OfflineBanner, PageHeader } from '../ui/common';
 import { CategoryIcon } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
@@ -341,6 +342,7 @@ function BillForm({ bill, draft, onDone }: { bill: BillDTO | null; draft: BillIn
       <div className="stack small muted" style={{ gap: 8 }}>
         Categoria
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Categoria">
+          <NewCategoryChip kind="EXPENSE" onCreated={setCategoryId} />
           {expenseCats.map((c) => (
             <button key={c.id} type="button" className="chip row" style={{ gap: 6 }} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id === categoryId ? null : c.id)}>
               <CategoryIcon icon={c.icon} size={16} />

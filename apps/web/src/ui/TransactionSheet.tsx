@@ -10,6 +10,7 @@ import {
   useSimilar,
   useUpdateTransaction,
 } from '../lib/queries';
+import { NewCategoryChip } from './CategoryForm';
 import { Switch } from './common';
 import { CategoryIcon } from './icons';
 import { Sheet, useSheet } from './Sheet';
@@ -145,6 +146,7 @@ function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onC
           Categoria
         </h3>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }} role="group">
+          <NewCategoryChip kind={tx.amountCents < 0 ? 'EXPENSE' : 'INCOME'} onCreated={setCategoryId} />
           {categoriesFor(categories, tx.amountCents).map((c) => (
             <button key={c.id} type="button" className="chip row" style={{ gap: 6 }} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
               <CategoryIcon icon={c.icon} size={16} />
