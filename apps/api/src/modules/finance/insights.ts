@@ -132,7 +132,7 @@ export async function insightRoutes(app: FastifyInstance) {
             days: Math.max(0, diffDays(next.dueDate, today)),
             totalCents,
             balanceCents: balance,
-            missingCents: Math.max(0, totalCents - Math.max(0, balance)),
+            missingCents: Math.max(0, totalCents - balance),
           }
         : null,
       month: { month: ym, spentCents: spent, projectedCents: projectMonth(today, spent, scheduled, average), averageCents: average },

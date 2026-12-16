@@ -1,7 +1,7 @@
 import type { BillDTO, BillStatus, BillSuggestionDTO, UpcomingDTO } from '@financas/shared';
 import { catVars } from '../lib/category-color';
 import { formatAmount, localDate, toCents } from '@financas/shared';
-import { Check, Plus, Sparkles } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { cleanName } from '../lib/names';
@@ -11,6 +11,7 @@ import { NewCategoryChip } from '../ui/CategoryForm';
 import { OfflineBanner, PageHeader } from '../ui/common';
 import { CategoryIcon, CategoryTile } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
+import { SlideConfirm } from '../ui/SlideConfirm';
 import { useToast } from '../ui/Toast';
 
 const dayMonth = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -224,25 +225,25 @@ export function Bills() {
                 {fmtDue(paying.dueDate)} · {dueLabel(paying.dueDate, paying.status)}
               </span>
             </div>
-            <button
-              type="button"
-              className="btn"
-              disabled={action.isPending}
-              onClick={() =>
+            <SlideConfirm
+              key={paying.key}
+              label="Deslize para marcar como paga"
+              doneLabel="Paga"
+              busy={action.isPending}
+              onConfirm={() =>
                 action.mutate(
                   { type: 'pay', id: paying.billId!, period: paying.period },
                   {
                     onSuccess: () => {
-                      toast(`${paying.name} marcada como paga`);
+                      toast(`${paying.name} marcada como paga`, {
+                        undo: () => action.mutate({ type: 'unpay', id: paying.billId!, period: paying.period }),
+                      });
                       paySheet.close();
                     },
                   },
                 )
               }
-            >
-              <Check size={18} strokeWidth={2.2} aria-hidden="true" />
-              Marcar como paga
-            </button>
+            />
           </>
         )}
       </Sheet>

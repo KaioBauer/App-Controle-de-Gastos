@@ -97,7 +97,7 @@ export function Connections() {
                       {a.name}
                       {a.type === 'CREDIT' ? ' · fatura' : ''}
                     </span>
-                    <Money cents={a.balanceCents} />
+                    <Money cents={a.balanceCents} sign="negative" />
                   </div>
                 ))}
               </div>

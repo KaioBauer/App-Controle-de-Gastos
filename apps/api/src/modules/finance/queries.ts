@@ -1,4 +1,5 @@
 import type { CategoryDTO, TransactionDTO } from '@financas/shared';
+import { localDate } from '@financas/shared';
 import type { Account, Category, Prisma, Transaction } from '@prisma/client';
 import { prisma } from '../../lib/db';
 import { applySplit, type FlowTx } from '../../domain/spending';
@@ -75,7 +76,7 @@ export async function balanceCents(): Promise<number> {
   return Number(synced._sum.balanceCents ?? 0n) + Number(manual._sum.amountCents ?? 0n);
 }
 
-/** Transações sincronizadas ainda não revisadas (badge do ícone). */
+/** Transações ainda não revisadas (badge do ícone). Parcela com data futura só conta quando chega o dia, como no extrato. */
 export function unreviewedCount(): Promise<number> {
-  return prisma.transaction.count({ where: { deletedAt: null, reviewed: false } });
+  return prisma.transaction.count({ where: { deletedAt: null, reviewed: false, localDate: { lte: localDate(new Date()) } } });
 }

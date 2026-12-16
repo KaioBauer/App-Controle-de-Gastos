@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { Money } from '../lib/privacy';
 import { useAnalysis } from '../lib/queries';
 import { Bars, Donut } from '../ui/charts';
-import { DeltaTag, OfflineBanner } from '../ui/common';
+import { CompactTitle, DeltaTag, OfflineBanner } from '../ui/common';
 import { Reports } from './Reports';
 
 const PERIODS: { id: Period; label: string }[] = [
@@ -36,6 +36,7 @@ export function Analysis() {
   return (
     <main className="page">
       <h1 className="h1 fu">Análise</h1>
+      <CompactTitle title="Análise" />
       <OfflineBanner />
 
       <div className="segmented fu" ref={segRef} style={{ animationDelay: '60ms' }} role="group" aria-label="Período">

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 const CLOSE_MS = 260;
@@ -62,18 +62,46 @@ export function Sheet({ state, onClose, title, children }: Props) {
     };
   }, [visible]);
 
+  // Arrastar pelo topo da folha fecha: passa de 1/3 da altura ou num movimento rápido
+  const drag = useRef<{ y: number; t: number } | null>(null);
+  const slide = (dy: number, animate: boolean) => {
+    if (!panel.current) return;
+    panel.current.style.transition = animate ? 'translate 0.27s var(--ease)' : 'none';
+    panel.current.style.translate = dy ? `0 ${dy}px` : '';
+  };
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    drag.current = { y: e.clientY, t: e.timeStamp };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (drag.current) slide(Math.max(0, e.clientY - drag.current.y), false);
+  };
+  const onUp = (e: PointerEvent) => {
+    const s = drag.current;
+    drag.current = null;
+    if (!s) return;
+    const dy = e.clientY - s.y;
+    const fast = dy > 24 && dy / Math.max(1, e.timeStamp - s.t) > 0.8;
+    // A animação de saída parte de onde a folha foi solta
+    if (e.type === 'pointerup' && (fast || dy > (panel.current?.offsetHeight ?? 0) * 0.33)) onCloseRef.current();
+    else slide(0, true);
+  };
+
   if (state === 'closed') return null;
   const out = state === 'closing' ? ' out' : '';
   return createPortal(
     <>
       <div className={`backdrop${out}`} onClick={onClose} />
       <div className={`sheet${out}`} role="dialog" aria-modal="true" aria-label={title} ref={panel} tabIndex={-1}>
-        <div className="grabber" />
-        <div className="between">
+        <div className="sheet-head" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <div className="grabber" />
+          <div className="between" style={{ width: '100%' }}>
           <h2 className="h2">{title}</h2>
           <button type="button" className="round-btn press" onClick={onClose} aria-label="Fechar" style={{ background: 'var(--fill)' }}>
             <X size={18} strokeWidth={2} aria-hidden="true" />
           </button>
+          </div>
         </div>
         {children}
       </div>

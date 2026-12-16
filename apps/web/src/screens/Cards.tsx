@@ -1,13 +1,14 @@
 import type { CardDTO } from '@financas/shared';
 import { addDays, localDate } from '@financas/shared';
-import { ChevronRight, CreditCard, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronRight, CreditCard, Landmark, X } from 'lucide-react';
+import { useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
+import { haptic } from '../lib/haptics';
 import { cleanName } from '../lib/names';
 import { Money, useCountUp } from '../lib/privacy';
-import { useBillTransactions, useCards } from '../lib/queries';
+import { useAccounts, useBillTransactions, useCards, useTransactions } from '../lib/queries';
 import { Bars, Ring, SplitBar } from '../ui/charts';
-import { OfflineBanner, relativeDay, TxRow } from '../ui/common';
+import { BankBanner, CompactTitle, ListSkeleton, OfflineBanner, relativeDay, TxRow } from '../ui/common';
 import { CategoryTile } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
 
@@ -32,19 +33,35 @@ function SectionTitle({ id, title, right }: { id?: string; title: string; right?
   );
 }
 
+type Entry = { id: string; kind: 'card'; card: CardDTO } | { id: string; kind: 'bank'; name: string; balanceCents: number };
+
+/** Cartões e contas do banco numa pilha: tocar abre um, arrastar o card para baixo empilha de novo. */
 export function Cards() {
   const { data, error } = useCards();
-  const [index, setIndex] = useState(0);
-  const card = data?.cards[index] ?? data?.cards[0];
+  const { data: accounts = [] } = useAccounts();
+  // undefined = o primeiro; null = pilha
+  const [openId, setOpenId] = useState<string | null | undefined>(undefined);
+
+  const entries: Entry[] = [
+    ...(data?.cards ?? []).map((card) => ({ id: card.accountId, kind: 'card' as const, card })),
+    ...accounts.filter((a) => a.type === 'BANK').map((a) => ({ id: a.id, kind: 'bank' as const, name: a.name, balanceCents: a.balanceCents ?? 0 })),
+  ];
+  const stacked = openId === null && entries.length > 1;
+  const current = stacked ? null : (entries.find((e) => e.id === openId) ?? entries[0]);
+  const name = (e: Entry) => (e.kind === 'card' ? e.card.name : e.name);
+  const stack = entries.length > 1 ? () => setOpenId(null) : undefined;
 
   return (
     <main className="page">
       <h1 className="h1 fu">Cartões</h1>
+      <CompactTitle title="Cartões" />
       <OfflineBanner />
+      <BankBanner />
 
       {error && !data && <p className="muted">Não foi possível carregar. {error.message}</p>}
+      {!data && !error && <div className="skel" style={{ height: 196, borderRadius: 20 }} />}
 
-      {data && data.cards.length === 0 && (
+      {data && entries.length === 0 && (
         <div className="card-lg empty fu">
           <CreditCard size={36} strokeWidth={1.5} aria-hidden="true" />
           <span style={{ color: 'var(--ink)', fontWeight: 600 }}>Nenhum cartão de crédito</span>
@@ -52,22 +69,140 @@ export function Cards() {
         </div>
       )}
 
-      {data && data.cards.length > 1 && (
-        <div className="chips fu" role="group" aria-label="Cartão">
-          {data.cards.map((c, i) => (
-            <button key={c.accountId} type="button" className="chip" aria-pressed={i === index} onClick={() => setIndex(i)}>
-              {c.name}
+      {data && stacked && (
+        <div className="wallet" role="group" aria-label="Cartões e contas">
+          {entries.map((e, i) => (
+            <button
+              key={e.id}
+              type="button"
+              className="wallet-card"
+              style={{ animationDelay: `${i * 40}ms` }}
+              onClick={() => {
+                haptic('light');
+                setOpenId(e.id);
+              }}
+            >
+              <span className="between" style={{ width: '100%', gap: 12 }}>
+                <span className="row" style={{ gap: 10, minWidth: 0 }}>
+                  {e.kind === 'card' ? <CreditCard size={18} strokeWidth={1.8} aria-hidden="true" /> : <Landmark size={18} strokeWidth={1.8} aria-hidden="true" />}
+                  <span className="item-title">{name(e)}</span>
+                </span>
+                <Money cents={e.kind === 'card' ? e.card.openBill.totalCents : e.balanceCents} sign="negative" className="item-amt" />
+              </span>
+              <span className="small muted">{e.kind === 'card' ? `Fatura atual · fecha ${fmtDay(e.card.openBill.closeDate)}` : 'Saldo em conta'}</span>
             </button>
           ))}
         </div>
       )}
 
-      {card && <CardView key={card.accountId} card={card} />}
+      {current && entries.length > 1 && (
+        <div className="chips fu" role="group" aria-label="Cartão ou conta">
+          {entries.map((e) => (
+            <button key={e.id} type="button" className="chip" aria-pressed={e.id === current.id} onClick={() => setOpenId(e.id)}>
+              {name(e)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {data && current?.kind === 'card' && <CardView key={current.id} card={current.card} onStack={stack} />}
+      {data && current?.kind === 'bank' && <AccountView key={current.id} id={current.id} name={current.name} balanceCents={current.balanceCents} onStack={stack} />}
     </main>
   );
 }
 
-function CardView({ card }: { card: CardDTO }) {
+const STACK_PX = 120;
+const STACK_FLING = 0.6;
+
+/** Puxador na base do card: arrastar para baixo (ou tocar) volta para a pilha. */
+function StackHandle({ onStack }: { onStack: () => void }) {
+  const start = useRef<{ y: number; t: number; card: HTMLElement | null } | null>(null);
+  const dragged = useRef(false);
+  const move = (e: PointerEvent, animate: boolean, dy: number) => {
+    const card = start.current?.card ?? (e.currentTarget as HTMLElement).closest<HTMLElement>('.hero');
+    if (!card) return;
+    card.style.transition = animate ? 'translate .27s var(--ease)' : 'none';
+    card.style.translate = dy ? `0 ${dy}px` : '';
+  };
+  return (
+    <button
+      type="button"
+      className="stack-handle"
+      aria-label="Ver todos os cartões e contas"
+      onClick={() => !dragged.current && onStack()}
+      onPointerDown={(e) => {
+        dragged.current = false;
+        start.current = { y: e.clientY, t: e.timeStamp, card: e.currentTarget.closest('.hero') };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!start.current) return;
+        const dy = Math.max(0, e.clientY - start.current.y);
+        if (dy > 6) dragged.current = true;
+        move(e, false, dy * 0.7);
+      }}
+      onPointerUp={(e) => {
+        const s = start.current;
+        if (!s) return;
+        const dy = e.clientY - s.y;
+        move(e, true, 0);
+        start.current = null;
+        if (dy > STACK_PX || (dy > 24 && dy / Math.max(1, e.timeStamp - s.t) > STACK_FLING)) {
+          haptic('medium');
+          onStack();
+        }
+      }}
+      onPointerCancel={(e) => {
+        move(e, true, 0);
+        start.current = null;
+      }}
+    >
+      <span className="grabber" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Conta do banco: saldo e as últimas movimentações dela. */
+function AccountView({ id, name, balanceCents, onStack }: { id: string; name: string; balanceCents: number; onStack?: () => void }) {
+  const q = useTransactions({ accountId: id });
+  const items = q.data?.pages[0]?.items.slice(0, 10) ?? [];
+  const shown = useCountUp(balanceCents);
+  const today = localDate(new Date());
+  const yesterday = addDays(today, -1);
+  return (
+    <>
+      <section className="hero fu" style={{ gap: 28 }} aria-label="Conta">
+        <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+          <span className="small muted">Conta</span>
+          <span className="item-title">{name}</span>
+        </span>
+        <span className="stack" style={{ gap: 6 }}>
+          <span className="small muted">Saldo</span>
+          <Money cents={shown} sign="negative" splitSymbol style={{ fontSize: 36, fontWeight: 600, lineHeight: 1 }} />
+        </span>
+        {onStack && <StackHandle onStack={onStack} />}
+      </section>
+      <div className="section-title">
+        <h2 className="h2">Últimas movimentações</h2>
+        <Link to={`/transacoes?accountId=${id}`} className="link">
+          Ver extrato
+          <ChevronRight size={14} aria-hidden="true" />
+        </Link>
+      </div>
+      {!q.data && !q.error && <ListSkeleton />}
+      {q.data && (
+        <div className="list">
+          {items.length === 0 && <p className="empty">Nenhuma movimentação nesta conta.</p>}
+          {items.map((t, i) => (
+            <TxRow key={t.id} tx={t} delay={i * 30} meta={`${t.category?.name ?? 'Sem categoria'} · ${relativeDay(t.localDate, t.date, today, yesterday)}`} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function CardView({ card, onStack }: { card: CardDTO; onStack?: () => void }) {
   const bill = card.openBill;
   const shown = useCountUp(bill.totalCents);
   const usedPct = card.limitCents ? Math.min(100, (card.usedCents / card.limitCents) * 100) : 0;
@@ -95,7 +230,7 @@ function CardView({ card }: { card: CardDTO }) {
         <div className="between" style={{ alignItems: 'flex-end', gap: 12 }}>
           <button type="button" className="stack press" style={{ textAlign: 'left', gap: 6, minWidth: 0 }} onClick={() => scrollTo('compras-fatura')} aria-label="Ver compras da fatura">
             <span className="small muted">Fatura atual</span>
-            <Money cents={shown} splitSymbol style={{ fontSize: 36, fontWeight: 600, lineHeight: 1 }} />
+            <Money cents={shown} sign="negative" splitSymbol style={{ fontSize: 36, fontWeight: 600, lineHeight: 1 }} />
             {bill.dueDate && <span className="small muted">Vence por volta de {fmtDay(bill.dueDate)}</span>}
           </button>
           {card.limitCents != null && (
@@ -107,6 +242,7 @@ function CardView({ card }: { card: CardDTO }) {
             </span>
           )}
         </div>
+        {onStack && <StackHandle onStack={onStack} />}
       </section>
 
       {card.limitCents != null && (

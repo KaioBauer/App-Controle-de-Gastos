@@ -1,8 +1,11 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Keyboard } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { NavLink, useLocation, useNavigate } from 'react-router';
+import { haptic } from '../lib/haptics';
 import { TabIcon } from './icons';
 import { NewExpenseSheet } from './NewExpenseSheet';
+import { QuickEntrySheet } from './QuickEntrySheet';
 import { useSheet } from './Sheet';
 
 const TABS = [
@@ -11,6 +14,45 @@ const TABS = [
   { to: '/analise', label: 'Análise', icon: 'chart' },
   { to: '/transacoes', label: 'Extrato', icon: 'list' },
 ] as const;
+
+/** Do mais perto do polegar para o mais longe */
+const FAN = [
+  { id: 'expense', label: 'Gasto', icon: ArrowUpRight },
+  { id: 'income', label: 'Entrada', icon: ArrowDownLeft },
+  { id: 'text', label: 'Por texto', icon: Keyboard },
+] as const;
+const HOLD_MS = 250;
+
+/** Telas cheias, com o próprio rodapé */
+const NO_DOCK = ['/ajustes', '/revisar', '/semana', '/perguntar'];
+
+const HIDE_AFTER = 24;
+const SHOW_AFTER = 8;
+
+/** A barra desce ao rolar para baixo e volta assim que o dedo volta. */
+function useHideOnScroll(pathname: string) {
+  useEffect(() => {
+    if (NO_DOCK.some((p) => pathname.startsWith(p))) return;
+    const root = document.documentElement;
+    let last = window.scrollY;
+    let turn = last;
+    const set = (away: boolean) => (away ? (root.dataset.dock = 'away') : delete root.dataset.dock);
+    const onScroll = () => {
+      const y = Math.max(0, window.scrollY);
+      // Virou o sentido: conta a distância a partir daqui
+      if ((y > last && turn > last) || (y < last && turn < last)) turn = last;
+      last = y;
+      const bottom = y + window.innerHeight >= root.scrollHeight - 40;
+      if (y < 40 || bottom || turn - y > SHOW_AFTER) set(false);
+      else if (y - turn > HIDE_AFTER) set(true);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      set(false);
+    };
+  }, [pathname]);
+}
 
 /** Aba só com o ícone: 22px de ícone + 11px de cada lado. */
 const ICON_TAB = 44;
@@ -58,10 +100,64 @@ function computeLayout(barWidth: number, labelWidths: number[], active: number):
 /** Tab bar flutuante + botão de adicionar gasto. */
 export function Dock() {
   const sheet = useSheet();
+  const quick = useSheet();
+  const [kind, setKind] = useState<'expense' | 'income'>('expense');
+  const [fan, setFan] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const hold = useRef<{ timer: number; held: boolean } | null>(null);
+  const swallowClick = useRef(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const nav = useRef<HTMLElement>(null);
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
+
+  useHideOnScroll(pathname);
+  useEffect(() => setFan(false), [pathname]);
+  useEffect(() => {
+    if (!fan) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFan(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [fan]);
+
+  const pick = (id: string) => {
+    haptic('medium');
+    setFan(false);
+    setHover(null);
+    if (id === 'text') return quick.open();
+    setKind(id as 'expense' | 'income');
+    sheet.open();
+  };
+  // Segurar abre o leque e o mesmo dedo escolhe ao soltar; tocar abre e espera o segundo toque
+  const under = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-fan]')?.dataset.fan ?? null;
+  const onFabDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || fan) return;
+    const state = { held: false, timer: 0 };
+    state.timer = window.setTimeout(() => {
+      state.held = true;
+      haptic('light');
+      setFan(true);
+    }, HOLD_MS);
+    hold.current = state;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onFabMove = (e: PointerEvent) => {
+    if (!hold.current?.held) return;
+    const id = under(e);
+    if (id && id !== hover) haptic('selection');
+    setHover(id);
+  };
+  const onFabUp = (e: PointerEvent) => {
+    const s = hold.current;
+    hold.current = null;
+    if (!s) return;
+    window.clearTimeout(s.timer);
+    if (!s.held) return;
+    swallowClick.current = true;
+    const id = e.type === 'pointerup' ? under(e) : null;
+    setHover(null);
+    if (id) pick(id);
+  };
 
   const routeIndex = tabIndexFor(pathname);
   // A aba tocada vira ativa na hora; a rota troca um quadro depois, já com a animação andando
@@ -117,17 +213,18 @@ export function Dock() {
   };
 
   // Ajustes é uma área à parte (abre pelo avatar e tem o próprio voltar): sem barra
-  const hidden = pathname.startsWith('/ajustes');
+  const hidden = NO_DOCK.some((p) => pathname.startsWith(p));
 
   return (
     <>
-      <div className="dock" data-hidden={hidden} aria-hidden={hidden} inert={hidden}>
+      {fan && <div className="fan-scrim" onClick={() => setFan(false)} />}
+      <div className="dock" data-fan-open={fan} data-hidden={hidden} aria-hidden={hidden} inert={hidden}>
         <div className="dock-inner">
           <nav className="tabbar" aria-label="Navegação principal" ref={nav} data-animate={animate} data-ready={!!layout}>
             {/* Pílula em 3 partes (pontas + miolo esticado): muda de largura só com transform */}
             <span className="tab-pill" aria-hidden="true" style={{ opacity: active >= 0 && layout ? undefined : 0 }}>
               <span className="pill-cap" style={{ transform: `translateX(${pillX}px)` }} />
-              <span className="pill-mid" style={{ transform: `translateX(${pillX + 23}px) scaleX(${Math.max(0, pillW - 46)})` }} />
+              <span className="pill-mid" style={{ transform: `translateX(${pillX + 22}px) scaleX(${Math.max(0, pillW - 44)})` }} />
               <span className="pill-cap pill-cap-r" style={{ transform: `translateX(${pillX + pillW - 24}px)` }} />
             </span>
             {TABS.map((t, i) => (
@@ -155,14 +252,47 @@ export function Dock() {
               </NavLink>
             ))}
           </nav>
-          <button type="button" className="fab" onClick={sheet.open} aria-label="Novo lançamento">
+          {fan && (
+            <div className="fan" role="menu" aria-label="Novo lançamento">
+              {FAN.map((f, i) => (
+                <button key={f.id} type="button" role="menuitem" data-fan={f.id} data-hover={hover === f.id} style={{ animationDelay: `${i * 30}ms` }} onClick={() => pick(f.id)}>
+                  {f.label}
+                  <span aria-hidden="true">
+                    <f.icon size={20} strokeWidth={2} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="fab"
+            data-open={fan}
+            aria-label="Novo lançamento"
+            aria-haspopup="menu"
+            aria-expanded={fan}
+            onPointerDown={onFabDown}
+            onPointerMove={onFabMove}
+            onPointerUp={onFabUp}
+            onPointerCancel={onFabUp}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={() => {
+              if (swallowClick.current) {
+                swallowClick.current = false;
+                return;
+              }
+              haptic('light');
+              setFan((v) => !v);
+            }}
+          >
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
         </div>
       </div>
-      <NewExpenseSheet state={sheet.state} onClose={sheet.close} onSaved={() => navigate('/')} />
+      <QuickEntrySheet state={quick.state} onClose={quick.close} onSaved={() => navigate('/')} />
+      <NewExpenseSheet initialKind={kind} state={sheet.state} onClose={sheet.close} onSaved={() => navigate('/')} />
     </>
   );
 }

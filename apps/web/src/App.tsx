@@ -7,8 +7,10 @@ import { hideAppContent, isPageUnloading, LOCK_GRACE_MS, LOCKED_EVENT, markUnloc
 import { isIOS, isStandalone, setBadge } from './lib/platform';
 import { syncSubscription } from './lib/push';
 import { Analysis } from './screens/Analysis';
+import { Ask } from './screens/Ask';
 import { Bills } from './screens/Bills';
 import { Budgets } from './screens/Budgets';
+import { Calendar } from './screens/Calendar';
 import { Cards } from './screens/Cards';
 import { Categories } from './screens/Categories';
 import { Connections } from './screens/Connections';
@@ -16,12 +18,16 @@ import { Home } from './screens/Home';
 import { InstallGuide } from './screens/InstallGuide';
 import { LockScreen } from './screens/Lock';
 import { NotificationSettings } from './screens/NotificationSettings';
+import { Review } from './screens/Review';
 import { Rules } from './screens/Rules';
 import { Security } from './screens/Security';
 import { Settings } from './screens/Settings';
+import { Subscriptions } from './screens/Subscriptions';
 import { Transactions } from './screens/Transactions';
+import { Week } from './screens/Week';
 import { Welcome } from './screens/Welcome';
 import { Dock } from './ui/Dock';
+import { SyncPill } from './ui/SyncPill';
 
 const INSTALL_DISMISSED = 'install-guide-dismissed';
 
@@ -206,8 +212,9 @@ export function App() {
       return isIOS() && !isStandalone();
     }
   });
-  // Sem rede, o /auth/me falha: seguimos com os dados em cache em vez de mandar para o login
-  const loggedIn = !!me.data || (me.isError && !(me.error instanceof ApiError));
+  // Sem rede ou com o servidor reiniciando, o /auth/me falha: seguimos com os dados em cache em vez
+  // de mandar para o login (deslogado de verdade é o 401, que vira null)
+  const loggedIn = !!me.data || (me.isError && !(me.error instanceof ApiError && me.error.status < 500));
   const lock = useAppLock(me.data);
 
   useServiceWorkerNavigation();
@@ -240,6 +247,11 @@ export function App() {
         <Route path="/orcamentos" element={<Budgets />} />
         <Route path="/transacoes" element={<Transactions />} />
         <Route path="/contas" element={<Bills />} />
+        <Route path="/revisar" element={<Review />} />
+        <Route path="/calendario" element={<Calendar />} />
+        <Route path="/assinaturas" element={<Subscriptions />} />
+        <Route path="/semana" element={<Week />} />
+        <Route path="/perguntar" element={<Ask />} />
         <Route path="/ajustes" element={<Settings />} />
         <Route path="/ajustes/notificacoes" element={<NotificationSettings />} />
         <Route path="/ajustes/conexoes" element={<Connections />} />
@@ -249,6 +261,7 @@ export function App() {
         <Route path="*" element={<Home />} />
       </Routes>
       <Dock />
+      <SyncPill />
       {/* O app continua montado por baixo: depois do Face ID, volta exatamente onde estava */}
       {(lock.locked || lock.covered) && <LockScreen cover={!lock.locked} onUnlocked={lock.onUnlocked} />}
     </>

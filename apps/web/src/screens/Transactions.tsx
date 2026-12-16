@@ -1,15 +1,17 @@
 import type { TransactionDTO } from '@financas/shared';
 import { addDays, addMonths, daysInMonth, localDate } from '@financas/shared';
-import { ChevronRight, Layers, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, Layers, Search, SlidersHorizontal, Split, Tag, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { catVars } from '../lib/category-color';
 import { Money } from '../lib/privacy';
-import { useAccounts, useCategories, useReview, useTransactions, useUnreviewedCount, type TxFilters } from '../lib/queries';
-import { OfflineBanner, TxRow } from '../ui/common';
+import { useAccounts, useCategories, useReview, useTransactions, useUnreviewedCount, useUpdateTransaction, type TxFilters } from '../lib/queries';
+import { BankBanner, CompactTitle, ListSkeleton, OfflineBanner, TxRow } from '../ui/common';
 import { CategoryIcon } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
+import { SwipeRow, type SwipeAction } from '../ui/SwipeRow';
 import { useToast } from '../ui/Toast';
+import { useOpenTransaction } from '../ui/TransactionSheet';
 
 const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' });
 const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
@@ -123,6 +125,23 @@ export function Transactions() {
   const pendingReview = useUnreviewedCount().data?.count ?? 0;
   const toast = useToast();
 
+  const openTx = useOpenTransaction();
+  const update = useUpdateTransaction();
+
+  const setIgnored = (t: TransactionDTO, ignored: boolean) =>
+    update.mutate(
+      { id: t.id, ignored },
+      {
+        onSuccess: () => toast(ignored ? 'Fora dos totais' : 'De volta aos totais', { undo: () => setIgnored(t, !ignored) }),
+        onError: (e) => toast(`Não salvou: ${e.message}`),
+      },
+    );
+  const swipe = (t: TransactionDTO): SwipeAction[] => [
+    { label: 'Categoria', icon: Tag, run: () => openTx?.(t) },
+    ...(t.amountCents < 0 && !t.isTransfer ? [{ label: 'Dividir', icon: Split, run: () => openTx?.(t, { split: true }) }] : []),
+    { label: t.ignored ? 'Contar' : 'Ignorar', icon: t.ignored ? Eye : EyeOff, tone: 'warn', run: () => setIgnored(t, !t.ignored) },
+  ];
+
   const extraFilters = [period !== 'all' || custom, !!accountId, !!categoryId].filter(Boolean).length;
   // Filtros que chegaram por link de outra tela: ficam à vista e saem com um toque
   const active = [
@@ -146,7 +165,9 @@ export function Transactions() {
         <h1 className="h1">Extrato</h1>
         <span className="small muted">Movimentações de todas as contas</span>
       </div>
+      <CompactTitle title="Extrato" />
       <OfflineBanner />
+      <BankBanner />
 
       <div className="chips fu" role="group" aria-label="Filtros" style={{ animationDelay: '40ms' }}>
         {TYPES.map((t) => (
@@ -199,22 +220,23 @@ export function Transactions() {
         </div>
       )}
 
-      {!unreviewed && pendingReview > 0 && (
-        <button type="button" className="list fu press" style={{ animationDelay: '100ms' }} onClick={() => setParam('unreviewed', '1')}>
+      {pendingReview > 0 && (
+        <Link to="/revisar" className="list fu press" style={{ animationDelay: '100ms' }}>
           <span className="item" style={{ padding: '10px 16px' }}>
             <Layers size={18} strokeWidth={1.8} aria-hidden="true" />
             <span className="item-main small" style={{ display: 'block' }}>
-              <strong style={{ fontWeight: 600 }}>{pendingReview} para revisar.</strong> <span className="muted">Ver só essas</span>
+              <strong style={{ fontWeight: 600 }}>{pendingReview} para revisar.</strong> <span className="muted">Começar</span>
             </span>
             <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
           </span>
-        </button>
+        </Link>
       )}
 
       {unreviewed && items.length > 0 && (
         <button
           type="button"
           className="btn"
+          style={{ background: 'var(--surface)', color: 'var(--ink)' }}
           disabled={review.isPending}
           onClick={() => review.mutate({ all: true }, { onSuccess: (r) => toast(`${r.updated} transações revisadas`) })}
         >
@@ -223,6 +245,7 @@ export function Transactions() {
       )}
 
       {q.error && !q.data && <p className="muted">Não foi possível carregar. {q.error.message}</p>}
+      {!q.data && !q.error && <ListSkeleton />}
       {q.data && items.length === 0 && (
         <div className="card-lg empty">
           <span>Nada encontrado.</span>
@@ -237,12 +260,13 @@ export function Transactions() {
           </h2>
           <div className="list">
             {g.items.map((t, i) => (
+              <SwipeRow key={t.id} actions={swipe(t)}>
               <TxRow
-                key={t.id}
                 tx={t}
                 delay={Math.min(gi * 40 + i * 30, 300)}
                 meta={`${t.category?.name ?? 'Sem categoria'} · ${t.accountName}${t.manual ? '' : ` · ${time.format(new Date(t.date))}`}`}
               />
+              </SwipeRow>
             ))}
           </div>
         </section>

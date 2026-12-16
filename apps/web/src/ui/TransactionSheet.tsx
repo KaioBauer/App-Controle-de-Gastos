@@ -1,8 +1,8 @@
 import type { CategoryDTO, TransactionDTO } from '@financas/shared';
 import { catVars } from '../lib/category-color';
-import { formatBRL } from '@financas/shared';
-import { Check } from 'lucide-react';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { formatAmount, formatBRL, toCents } from '@financas/shared';
+import { Check, ChevronRight, EyeOff, Split } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Money } from '../lib/privacy';
 import {
   useCategories,
@@ -12,13 +12,14 @@ import {
   useUpdateTransaction,
 } from '../lib/queries';
 import { NewCategoryChip } from './CategoryForm';
+import { haptic } from '../lib/haptics';
 import { cleanName } from '../lib/names';
 import { Switch } from './common';
 import { CategoryIcon } from './icons';
 import { Sheet, useSheet } from './Sheet';
 import { useToast } from './Toast';
 
-const OpenTxContext = createContext<((tx: TransactionDTO) => void) | null>(null);
+const OpenTxContext = createContext<((tx: TransactionDTO, options?: { split?: boolean }) => void) | null>(null);
 
 /** Abre os detalhes de uma transação de qualquer tela. */
 export const useOpenTransaction = () => useContext(OpenTxContext);
@@ -26,9 +27,11 @@ export const useOpenTransaction = () => useContext(OpenTxContext);
 export function TransactionSheetProvider({ children }: { children: ReactNode }) {
   const sheet = useSheet();
   const [tx, setTx] = useState<TransactionDTO | null>(null);
+  const [split, setSplit] = useState(false);
   const open = useCallback(
-    (t: TransactionDTO) => {
+    (t: TransactionDTO, options?: { split?: boolean }) => {
       setTx(t);
+      setSplit(!!options?.split);
       sheet.open();
     },
     [sheet.open],
@@ -37,7 +40,7 @@ export function TransactionSheetProvider({ children }: { children: ReactNode }) 
     <OpenTxContext.Provider value={open}>
       {children}
       <Sheet state={sheet.state} onClose={sheet.close} title="Transação">
-        {tx && <TransactionDetails key={tx.id} tx={tx} onClose={sheet.close} onChange={setTx} />}
+        {tx && <TransactionDetails key={tx.id} tx={tx} startSplit={split} onClose={sheet.close} onChange={setTx} />}
       </Sheet>
     </OpenTxContext.Provider>
   );
@@ -51,7 +54,7 @@ function categoriesFor(all: CategoryDTO[], amountCents: number) {
   return [...all.filter((c) => c.kind === primary), ...all.filter((c) => c.kind === 'TRANSFER'), ...all.filter((c) => c.kind !== primary && c.kind !== 'TRANSFER')];
 }
 
-function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onClose: () => void; onChange: (t: TransactionDTO) => void }) {
+function TransactionDetails({ tx, startSplit, onClose, onChange }: { tx: TransactionDTO; startSplit: boolean; onClose: () => void; onChange: (t: TransactionDTO) => void }) {
   const toast = useToast();
   const { data: categories = [] } = useCategories();
   const similar = useSimilar(tx.id);
@@ -65,6 +68,7 @@ function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onC
   const [notes, setNotes] = useState(tx.notes ?? '');
   const [tags, setTags] = useState(tx.tags.join(', '));
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [splitting, setSplitting] = useState(startSplit);
 
   useEffect(() => setCategoryId(tx.category?.id ?? null), [tx.category?.id]);
 
@@ -192,6 +196,51 @@ function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onC
         )}
       </section>
 
+      <section className="stack" style={{ gap: 10 }} aria-label="Como conta">
+        {splitting ? (
+          <SplitEditor
+            tx={tx}
+            categories={categories}
+            onDone={(t) => {
+              if (t) onChange(t);
+              setSplitting(false);
+            }}
+          />
+        ) : (
+          <div className="list" style={{ background: 'var(--fill)' }}>
+            {tx.amountCents < 0 && !tx.isTransfer && (
+              <button type="button" className="item" onClick={() => setSplitting(true)}>
+                <Split size={18} strokeWidth={1.8} aria-hidden="true" />
+                <span className="item-main">
+                  <span className="item-title">{tx.split ? 'Dividida em duas categorias' : 'Dividir em duas categorias'}</span>
+                  {tx.split && (
+                    <span className="item-sub">
+                      {tx.split.category.name}: <Money cents={tx.split.cents} /> · {tx.category?.name ?? 'Sem categoria'}: <Money cents={-tx.amountCents - tx.split.cents} />
+                    </span>
+                  )}
+                </span>
+                <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="item"
+              role="switch"
+              aria-checked={tx.ignored}
+              disabled={update.isPending}
+              onClick={() => update.mutate({ id: tx.id, ignored: !tx.ignored }, { onSuccess: onChange, onError: (e) => toast(`Não salvou: ${e.message}`) })}
+            >
+              <EyeOff size={18} strokeWidth={1.8} aria-hidden="true" />
+              <span className="item-main">
+                <span className="item-title">Ignorar nos totais</span>
+                <span className="item-sub">Continua no extrato, mas não conta como gasto ou entrada</span>
+              </span>
+              <Switch checked={tx.ignored} />
+            </button>
+          </div>
+        )}
+      </section>
+
       <section className="stack" style={{ gap: 10 }} aria-label="Notas e tags">
         <label className="small muted" htmlFor="tx-notes" style={{ fontWeight: 500 }}>
           Notas
@@ -260,5 +309,126 @@ function TransactionDetails({ tx, onClose, onChange }: { tx: TransactionDTO; onC
           ))}
       </div>
     </>
+  );
+}
+
+const SNAPS = [25, 50, 75];
+/** Distância, em pontos percentuais, em que a barra gruda em 25, 50 e 75 */
+const SNAP_NEAR = 3;
+
+/** Divide o gasto em duas categorias: barra com paradas em 25/50/75% ou o valor exato. */
+function SplitEditor({ tx, categories, onDone }: { tx: TransactionDTO; categories: CategoryDTO[]; onDone: (t?: TransactionDTO) => void }) {
+  const total = -tx.amountCents;
+  const options = categories.filter((c) => c.kind === 'EXPENSE' && c.id !== tx.category?.id);
+  const [categoryId, setCategoryId] = useState(tx.split?.category.id ?? null);
+  const [cents, setCents] = useState(tx.split?.cents ?? Math.round(total / 2));
+  const [text, setText] = useState(formatAmount(cents));
+  const update = useUpdateTransaction();
+  const toast = useToast();
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    void root.current?.scrollIntoView({ block: 'center' });
+  }, []);
+
+  const second = options.find((c) => c.id === categoryId);
+  const valid = cents > 0 && cents < total;
+  const set = (value: number) => {
+    setCents(value);
+    setText(formatAmount(value));
+  };
+  const onRange = (pct: number) => {
+    const snap = SNAPS.find((s) => Math.abs(s - pct) <= SNAP_NEAR);
+    const next = Math.round((total * (snap ?? pct)) / 100);
+    if (snap && next !== cents) haptic('selection');
+    set(Math.max(1, Math.min(total - 1, next)));
+  };
+  const save = (split: { categoryId: string; cents: number } | null) =>
+    update.mutate(
+      { id: tx.id, split },
+      {
+        onSuccess: (t) => {
+          toast(split ? 'Gasto dividido' : 'Divisão desfeita');
+          onDone(t);
+        },
+      },
+    );
+
+  return (
+    <div className="stack fu" ref={root} style={{ gap: 14, background: 'var(--fill)', borderRadius: 20, padding: 16 }}>
+      <div className="between">
+        <h3 className="item-title" style={{ margin: 0 }}>
+          Dividir em duas categorias
+        </h3>
+        <button type="button" className="link" style={{ padding: '4px 0' }} onClick={() => onDone()}>
+          Cancelar
+        </button>
+      </div>
+      {/* A segunda categoria fica à esquerda, do lado em que a barra é pintada com a cor dela */}
+      <div className="between" style={{ gap: 12, alignItems: 'flex-end', flexDirection: 'row-reverse' }}>
+        <span className="stack" style={{ gap: 4, minWidth: 0, alignItems: 'flex-end' }}>
+          <span className="small muted item-title" style={{ fontWeight: 400 }}>
+            {tx.category?.name ?? 'Sem categoria'}
+          </span>
+          <Money cents={Math.max(0, total - cents)} style={{ fontSize: 18, fontWeight: 600 }} />
+        </span>
+        <label className="stack" style={{ gap: 4, minWidth: 0 }}>
+          <span className="small muted">{second?.name ?? 'Escolha a outra'}</span>
+          <input
+            value={text}
+            inputMode="decimal"
+            aria-label="Valor da segunda categoria"
+            onChange={(e) => {
+              setText(e.target.value);
+              try {
+                setCents(toCents(e.target.value));
+              } catch {
+                setCents(0);
+              }
+            }}
+            onBlur={() => valid && setText(formatAmount(cents))}
+            style={{ width: 120, height: 36, border: 0, borderRadius: 10, background: 'var(--s3)', padding: '0 12px', fontSize: 18, fontWeight: 600, outline: 'none' }}
+          />
+        </label>
+      </div>
+      <input
+        type="range"
+        className="split-range cat"
+        min={1}
+        max={99}
+        value={Math.max(1, Math.min(99, Math.round((cents / total) * 100)))}
+        onChange={(e) => onRange(Number(e.target.value))}
+        aria-label="Parte da segunda categoria"
+        aria-valuetext={formatBRL(Math.max(0, cents))}
+        style={{ '--p': `${Math.max(0, Math.min(100, (cents / total) * 100))}%`, ...catVars(second?.icon) } as CSSProperties}
+      />
+      <div className="row" style={{ gap: 8 }} role="group" aria-label="Partes prontas">
+        {SNAPS.map((s) => (
+          <button key={s} type="button" className="chip" style={{ flex: 1, background: 'var(--s3)' }} onClick={() => onRange(s)}>
+            {s}%
+          </button>
+        ))}
+      </div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Segunda categoria">
+        {options.map((c) => (
+          <button key={c.id} type="button" className="chip cat" style={{ ...catVars(c.icon), ...(c.id === categoryId ? {} : { background: 'var(--s3)' }) }} aria-pressed={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
+            <CategoryIcon icon={c.icon} size={16} />
+            {c.name}
+          </button>
+        ))}
+      </div>
+      {update.error && (
+        <p className="small" style={{ color: 'var(--danger)' }}>
+          {update.error.message}
+        </p>
+      )}
+      <button type="button" className="btn" disabled={!second || !valid || update.isPending} onClick={() => save({ categoryId: second!.id, cents })}>
+        {update.isPending ? 'Salvando…' : 'Salvar divisão'}
+      </button>
+      {tx.split && (
+        <button type="button" className="btn btn-danger" disabled={update.isPending} onClick={() => save(null)}>
+          Desfazer divisão
+        </button>
+      )}
+    </div>
   );
 }

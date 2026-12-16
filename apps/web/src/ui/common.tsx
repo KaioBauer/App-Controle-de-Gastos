@@ -1,11 +1,50 @@
 import type { TransactionDTO } from '@financas/shared';
-import { ArrowDown, ArrowUp, ChevronLeft, WifiOff } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, TriangleAlert, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useOnline } from '../lib/platform';
 import { Money } from '../lib/privacy';
 import { cleanName } from '../lib/names';
+import { useConnections } from '../lib/queries';
 import { CategoryTile } from './icons';
 import { useOpenTransaction } from './TransactionSheet';
+
+/** Quando o título grande sai da tela, ele continua numa barra fina no topo. */
+export function CompactTitle({ title }: { title: string }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = mark.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setShown(!e!.isIntersecting && e!.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <>
+      <span ref={mark} style={{ height: 1, marginTop: -20 }} aria-hidden="true" />
+      <div className="compact-title" data-shown={shown} aria-hidden="true">
+        {title}
+      </div>
+    </>
+  );
+}
+
+/** Banco que parou de mandar dados: avisa nas telas principais, não só em Ajustes. */
+export function BankBanner() {
+  const broken = useConnections().data?.connections.filter((c) => c.health === 'expired' || c.health === 'error') ?? [];
+  if (!broken.length) return null;
+  return (
+    <Link to="/ajustes/conexoes" className="banner fu" style={{ color: 'var(--ink)' }}>
+      <TriangleAlert size={18} aria-hidden="true" style={{ color: 'var(--warn)', flexShrink: 0 }} />
+      <span className="item-main">
+        <span className="item-title">Banco desconectado</span>
+        <span className="item-sub">{broken.map((c) => c.connectorName).join(', ')}: reconecte para voltar a atualizar</span>
+      </span>
+      <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
+    </Link>
+  );
+}
 
 /** Cabeçalho das telas internas: voltar + título grande. */
 export function PageHeader({ title, back, subtitle }: { title: string; back?: string; subtitle?: React.ReactNode }) {
@@ -21,6 +60,7 @@ export function PageHeader({ title, back, subtitle }: { title: string; back?: st
         <h1 className="h1">{title}</h1>
         {subtitle && <p style={{ fontSize: 15 }} className="muted">{subtitle}</p>}
       </div>
+      <CompactTitle title={title} />
     </div>
   );
 }
@@ -32,6 +72,24 @@ export function OfflineBanner() {
     <div className="banner fu" role="status">
       <WifiOff size={18} aria-hidden="true" />
       Dados offline: mostrando a última versão salva.
+    </div>
+  );
+}
+
+/** Lista carregando: linhas cinza no lugar das transações. */
+export function ListSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="list" role="status" aria-label="Carregando">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="item" aria-hidden="true">
+          <span className="skel" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0 }} />
+          <span className="item-main" style={{ gap: 8 }}>
+            <span className="skel" style={{ height: 12, width: `${60 - i * 6}%`, borderRadius: 6 }} />
+            <span className="skel" style={{ height: 10, width: '34%', borderRadius: 5 }} />
+          </span>
+          <span className="skel" style={{ height: 12, width: 64, borderRadius: 6 }} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -54,6 +112,7 @@ export function TxRow({ tx, meta, isNew, delay }: { tx: TransactionDTO; meta: st
     <button
       type="button"
       className={`item ${isNew ? 'newrow' : 'fu'}`}
+      data-ignored={tx.ignored || undefined}
       style={{ animationDelay: `${isNew ? 0 : (delay ?? 0)}ms` }}
       onClick={() => open?.(tx)}
       aria-label={`${name}${tx.reviewed ? '' : ', não revisada'}`}
@@ -63,7 +122,7 @@ export function TxRow({ tx, meta, isNew, delay }: { tx: TransactionDTO; meta: st
       </CategoryTile>
       <div className="item-main">
         <span className="item-title">{name}</span>
-        <span className="item-sub" style={{ whiteSpace: 'nowrap' }}>{meta}</span>
+        <span className="item-sub" style={{ whiteSpace: 'nowrap' }}>{tx.ignored ? 'Ignorada · ' : tx.split ? `Dividida com ${tx.split.category.name} · ` : ''}{meta}</span>
       </div>
       <Money
         cents={tx.amountCents}

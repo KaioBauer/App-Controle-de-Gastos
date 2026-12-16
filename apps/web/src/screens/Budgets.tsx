@@ -1,14 +1,15 @@
-import type { BudgetDTO, BudgetsDTO, CategoryDTO } from '@financas/shared';
+import type { BudgetDTO, BudgetsDTO, BudgetSuggestionDTO, CategoryDTO } from '@financas/shared';
 import { daysInMonth, formatAmount, formatBRL, localDate, monthName } from '@financas/shared';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { catVars } from '../lib/category-color';
 import { Money, usePrivacy } from '../lib/privacy';
-import { useBudgets, useDeleteBudget, useSetBudget } from '../lib/queries';
+import { haptic } from '../lib/haptics';
+import { useBudgets, useBudgetSuggestions, useDeleteBudget, useSetBudget } from '../lib/queries';
 import { NewCategoryChip } from '../ui/CategoryForm';
 import { Ring } from '../ui/charts';
-import { OfflineBanner, PageHeader } from '../ui/common';
+import { ListSkeleton, OfflineBanner, PageHeader, Switch } from '../ui/common';
 import { CategoryIcon, CategoryTile } from '../ui/icons';
 import { Keypad, useCentsInput } from '../ui/Keypad';
 import { Sheet, useSheet } from '../ui/Sheet';
@@ -73,6 +74,8 @@ function BudgetSummary({ data }: { data: BudgetsDTO }) {
 export function Budgets() {
   const { data, error } = useBudgets();
   const sheet = useSheet();
+  const suggest = useSheet();
+  const suggestions = useBudgetSuggestions(!!data?.available.length).data ?? [];
   const [editing, setEditing] = useState<BudgetDTO | null>(null);
 
   const openNew = () => {
@@ -91,6 +94,7 @@ export function Budgets() {
 
       {error && !data && <p className="muted">Não foi possível carregar. {error.message}</p>}
 
+      {!data && !error && <ListSkeleton />}
       {data && data.budgets.length === 0 && (
         <div className="card-lg empty fu">
           <span style={{ color: 'var(--ink)', fontWeight: 600 }}>Nenhum orçamento ainda</span>
@@ -139,8 +143,27 @@ export function Budgets() {
         </>
       )}
 
+      {suggestions.length > 0 && (
+        <button type="button" className={data?.budgets.length ? 'card row press fu' : 'btn fu'} style={data?.budgets.length ? { gap: 12, textAlign: 'left' } : undefined} onClick={suggest.open}>
+          <Sparkles size={18} strokeWidth={1.8} aria-hidden="true" />
+          {data?.budgets.length ? (
+            <>
+              <span className="item-main">
+                <span className="item-title">
+                  {suggestions.length === 1 ? '1 orçamento sugerido' : `${suggestions.length} orçamentos sugeridos`}
+                </span>
+                <span className="item-sub">Pela sua média dos últimos meses</span>
+              </span>
+              <ChevronRight className="item-chevron" size={18} aria-hidden="true" />
+            </>
+          ) : (
+            'Sugerir pela minha média'
+          )}
+        </button>
+      )}
+
       {data && data.available.length > 0 && (
-        <button type="button" className="btn fu" onClick={openNew} style={data.budgets.length > 0 ? { background: 'var(--fill)', color: 'var(--ink)' } : undefined}>
+        <button type="button" className="btn fu" onClick={openNew} style={data.budgets.length > 0 || suggestions.length > 0 ? { background: 'var(--fill)', color: 'var(--ink)' } : undefined}>
           <Plus size={20} strokeWidth={2} aria-hidden="true" />
           Novo orçamento
         </button>
@@ -148,8 +171,89 @@ export function Budgets() {
 
       <Goals />
 
+      <SuggestSheet state={suggest.state} onClose={suggest.close} items={suggestions} />
       <BudgetSheet state={sheet.state} onClose={sheet.close} editing={editing} available={data?.available ?? []} />
     </main>
+  );
+}
+
+/** Cria vários orçamentos de uma vez a partir da média de gasto de cada categoria. */
+function SuggestSheet({ state, onClose, items }: { state: 'closed' | 'open' | 'closing'; onClose: () => void; items: BudgetSuggestionDTO[] }) {
+  // Guarda a lista da abertura: ela encolhe no servidor conforme os orçamentos são criados
+  const [list, setList] = useState(items);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = useSetBudget();
+  const toast = useToast();
+  useEffect(() => {
+    if (state !== 'open') return;
+    setList(items);
+    setOff(new Set());
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+  const on = list.filter((s) => !off.has(s.categoryId));
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const s of on) await save.mutateAsync({ categoryId: s.categoryId, limitCents: s.suggestedCents });
+      haptic('success');
+      toast(on.length === 1 ? '1 orçamento criado' : `${on.length} orçamentos criados`);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet state={state} onClose={onClose} title="Orçamentos sugeridos">
+      <p className="small muted">Limites mensais um pouco acima da sua média. Dá para mudar cada um depois.</p>
+      <div className="list" style={{ background: 'var(--fill)', flexShrink: 0 }}>
+        {list.map((s, i) => {
+          const checked = !off.has(s.categoryId);
+          return (
+            <button
+              key={s.categoryId}
+              type="button"
+              className="item fu"
+              role="switch"
+              aria-checked={checked}
+              style={{ animationDelay: `${i * 40}ms` }}
+              onClick={() =>
+                setOff((o) => {
+                  const next = new Set(o);
+                  if (!next.delete(s.categoryId)) next.add(s.categoryId);
+                  return next;
+                })
+              }
+            >
+              <CategoryTile icon={s.icon} />
+              <span className="item-main">
+                <span className="item-title">{s.name}</span>
+                <span className="item-sub">
+                  Média <Money cents={s.averageCents} />
+                </span>
+              </span>
+              <Money cents={s.suggestedCents} className="item-amt" />
+              <Switch checked={checked} />
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <p className="small" style={{ color: 'var(--danger)' }}>
+          {error}
+        </p>
+      )}
+      <button type="button" className="btn" style={{ flexShrink: 0 }} disabled={!on.length || busy} onClick={() => void create()}>
+        {busy ? 'Criando…' : on.length === 1 ? 'Criar 1 orçamento' : `Criar ${on.length} orçamentos`}
+      </button>
+    </Sheet>
   );
 }
 

@@ -1,12 +1,14 @@
+import type { ForecastDTO } from '@financas/shared';
 import { addDays, localDate, localMinutes, monthName } from '@financas/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, Check, ChevronRight } from 'lucide-react';
+import { Bell, CalendarDays, ChartNoAxesColumn, Check, ChevronRight, MessageCircleQuestionMark, Repeat } from 'lucide-react';
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { Money, useCountUp, usePrivacy } from '../lib/privacy';
-import { useAnalysis, useBills, useSummary, useUnreviewedCount } from '../lib/queries';
-import { UpcomingRow } from './Bills';
-import { DeltaTag, OfflineBanner, relativeDay, TxRow } from '../ui/common';
+import { Money } from '../lib/privacy';
+import { useAnalysis, useBills, useForecast, useSummary, useUnreviewedCount } from '../lib/queries';
+import { BalanceCard } from '../ui/BalanceCard';
+import { BankBanner, ListSkeleton, OfflineBanner, relativeDay, TxRow } from '../ui/common';
+import { fmtDue, UpcomingRow } from './Bills';
 
 function greeting(now: Date) {
   const m = localMinutes(now);
@@ -15,16 +17,78 @@ function greeting(now: Date) {
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const SHORTCUTS = [
+  { to: '/calendario', label: 'Calendário', icon: CalendarDays },
+  { to: '/assinaturas', label: 'Assinaturas', icon: Repeat },
+  { to: '/semana', label: 'Semana', icon: ChartNoAxesColumn },
+  { to: '/perguntar', label: 'Perguntar', icon: MessageCircleQuestionMark },
+];
+
+/** O que falta até o próximo vencimento e onde o mês deve fechar. */
+function Forecast() {
+  const { data } = useForecast();
+  if (!data) return null;
+  return <ForecastCard f={data} />;
+}
+
+function ForecastCard({ f }: { f: ForecastDTO }) {
+  const n = f.next;
+  const m = f.month;
+  const when = n && (n.days === 0 ? 'vence hoje' : n.days === 1 ? 'falta 1 dia' : `faltam ${n.days} dias`);
+  const covered = n && n.totalCents > 0 ? Math.max(0, Math.min(100, (n.balanceCents / n.totalCents) * 100)) : 100;
+  if (!n && !m.projectedCents) return null;
+  return (
+    <section className="card-lg stack fu" style={{ gap: 14, animationDelay: '120ms' }} aria-label="Previsão">
+      {n && (
+        <>
+          <div className="stack" style={{ gap: 4 }}>
+            <span className="small muted">
+              Até {n.name}, {fmtDue(n.dueDate)} · {when}
+            </span>
+            {n.missingCents > 0 ? (
+              <span style={{ fontSize: 18, fontWeight: 600 }}>
+                Faltam <Money cents={n.missingCents} />
+              </span>
+            ) : (
+              <span style={{ fontSize: 18, fontWeight: 600 }}>O saldo cobre tudo</span>
+            )}
+          </div>
+          <div className="track" role="progressbar" aria-label="Quanto o saldo cobre" aria-valuenow={Math.round(covered)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="gx" style={{ width: `${covered}%`, background: n.missingCents > 0 ? 'var(--warn)' : 'var(--pos)' }} />
+          </div>
+          <div className="between small">
+            <span className="muted">
+              Saldo <Money cents={n.balanceCents} sign="negative" style={{ color: 'var(--ink)', fontWeight: 600 }} />
+            </span>
+            <span className="muted">
+              A pagar <Money cents={n.totalCents} style={{ color: 'var(--ink)', fontWeight: 600 }} />
+            </span>
+          </div>
+        </>
+      )}
+      <div className="between" style={{ gap: 12, ...(n ? { borderTop: '1px solid var(--line)', paddingTop: 14 } : {}) }}>
+        <span className="stack" style={{ gap: 2 }}>
+          <span style={{ fontWeight: 600 }}>Previsão de {monthName(m.month)}</span>
+          {m.averageCents != null && (
+            <span className="small muted">
+              Média de 3 meses: <Money cents={m.averageCents} />
+            </span>
+          )}
+        </span>
+        <Money cents={m.projectedCents} style={{ fontSize: 18, fontWeight: 600 }} />
+      </div>
+    </section>
+  );
+}
+
 export function Home() {
   const qc = useQueryClient();
   const me = qc.getQueryData<{ username: string }>(['me']);
   const name = capitalize(me?.username ?? '');
-  const { hidden, toggle } = usePrivacy();
   const { data, error } = useSummary();
   const unreviewed = useUnreviewedCount().data?.count ?? 0;
   const bills = useBills();
   const upcoming = bills.data?.upcoming ?? [];
-  const balance = useCountUp(data?.balanceCents ?? 0);
 
   // Destaca linhas que surgiram depois do primeiro carregamento (ex.: gasto recém-lançado)
   const seen = useRef<Set<string> | null>(null);
@@ -37,8 +101,6 @@ export function Home() {
   const now = new Date();
   const today = localDate(now);
   const yesterday = addDays(today, -1);
-  const spent = data?.monthSpentCents ?? 0;
-  const monthNet = (data?.monthIncomeCents ?? 0) - spent;
   const analysis = useAnalysis('month').data;
 
   return (
@@ -60,65 +122,14 @@ export function Home() {
 
       <OfflineBanner />
 
-      <section className="hero fu" style={{ animationDelay: '80ms' }} aria-label="Saldo">
-        <div className="stack" style={{ gap: 12 }}>
-          <div className="between">
-            <span className="small muted">Saldo disponível</span>
-            <span className="tag">{capitalize(monthName(today.slice(0, 7)))}</span>
-          </div>
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={hidden ? 'Mostrar valores' : 'Ocultar valores'}
-            style={{ textAlign: 'left', fontSize: 44, fontWeight: 600, lineHeight: 1 }}
-          >
-            <Money cents={balance} splitSymbol />
-          </button>
-        </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: `repeat(${data?.investmentsCents ? 3 : 2}, minmax(0, auto))`,
-            justifyContent: 'space-between',
-            gap: 12,
-            borderTop: '1px solid var(--line)',
-            paddingTop: 16,
-          }}
-        >
-          <Link to="/transacoes?type=income&period=month" className="stack press" style={{ gap: 2 }}>
-            <span className="muted" style={{ fontSize: 12 }}>
-              Entradas
-            </span>
-            <Money cents={data?.monthIncomeCents ?? 0} style={{ fontSize: 15, fontWeight: 600 }} />
-          </Link>
-          <Link to="/analise" className="stack press" style={{ gap: 2 }}>
-            <span className="muted" style={{ fontSize: 12 }}>
-              Saldo do mês
-            </span>
-            <Money cents={monthNet} sign="auto" style={{ fontSize: 15, fontWeight: 600, color: hidden ? undefined : monthNet < 0 ? 'var(--danger)' : 'var(--positive)' }} />
-          </Link>
-          {!!data?.investmentsCents && (
-            <div className="stack" style={{ gap: 2 }}>
-              <span className="muted" style={{ fontSize: 12 }}>
-                Investido
-              </span>
-              <Money cents={data.investmentsCents} style={{ fontSize: 15, fontWeight: 600 }} />
-            </div>
-          )}
-        </div>
-        <Link to="/transacoes?type=expense&period=month" className="between press" style={{ borderTop: '1px solid var(--line)', paddingTop: 16 }}>
-          <span className="stack" style={{ gap: 2 }}>
-            <span className="muted" style={{ fontSize: 12 }}>
-              Gasto do mês
-            </span>
-            <Money cents={spent} style={{ fontSize: 18, fontWeight: 600 }} />
-          </span>
-          {analysis?.deltaPct != null && <DeltaTag pct={analysis.deltaPct} previousName={analysis.previousName} />}
-        </Link>
-      </section>
+      <BankBanner />
+
+      <BalanceCard data={data} analysis={analysis} today={today} />
+
+      <Forecast />
 
       {!!unreviewed && (
-        <Link to="/transacoes?unreviewed=1" className="list fu press" style={{ animationDelay: '140ms' }}>
+        <Link to="/revisar" className="list fu press" style={{ animationDelay: '140ms' }}>
           <span className="item">
             <span className="tile">
               <Check size={18} strokeWidth={2} aria-hidden="true" />
@@ -131,6 +142,17 @@ export function Home() {
           </span>
         </Link>
       )}
+
+      <nav className="shortcuts fu" style={{ animationDelay: '170ms' }} aria-label="Atalhos">
+        {SHORTCUTS.map((s) => (
+          <Link key={s.to} to={s.to} className="press">
+            <span className="round-btn" aria-hidden="true">
+              <s.icon size={20} strokeWidth={1.8} />
+            </span>
+            {s.label}
+          </Link>
+        ))}
+      </nav>
 
       <div className="section-title fu" style={{ animationDelay: '200ms' }}>
         <h2 className="h2">Próximas contas</h2>
@@ -167,7 +189,8 @@ export function Home() {
         </Link>
       </div>
 
-      <div className="list">
+      {!data && !error && <ListSkeleton />}
+      <div className="list" hidden={!data && !error}>
         {error && !data ? (
           <p className="empty">Não foi possível carregar. {error.message}</p>
         ) : data && data.recent.length === 0 ? (

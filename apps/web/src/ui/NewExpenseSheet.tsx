@@ -2,23 +2,29 @@ import { addDays, formatAmount, formatBRL, localDate } from '@financas/shared';
 import { CalendarDays, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { catVars } from '../lib/category-color';
+import { haptic } from '../lib/haptics';
 import { useCategories, useCreateTransaction } from '../lib/queries';
 import { NewCategoryChip } from './CategoryForm';
 import { CategoryIcon } from './icons';
 import { Keypad, useCentsInput } from './Keypad';
 import { Sheet } from './Sheet';
+import { SlideConfirm } from './SlideConfirm';
 import { useToast } from './Toast';
 
 const dayMonth = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
+/** Acima disto o lançamento pede o gesto de confirmar: um zero a mais passa despercebido */
+export const BIG_CENTS = 100_000;
+
 interface Props {
+  initialKind?: 'expense' | 'income';
   state: 'closed' | 'open' | 'closing';
   onClose: () => void;
   onSaved?: () => void;
 }
 
 /** Lançamento manual (dinheiro em espécie): gasto ou entrada, com teclado numérico. */
-export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
+export function NewExpenseSheet({ state, onClose, onSaved, initialKind = 'expense' }: Props) {
   const { data: categories } = useCategories();
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
   const kindCats = categories?.filter((c) => c.kind === (kind === 'expense' ? 'EXPENSE' : 'INCOME')) ?? [];
@@ -33,7 +39,7 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
   useEffect(() => {
     if (state === 'open') {
       setCents(0);
-      setKind('expense');
+      setKind(initialKind);
       setCategoryId(null);
       setDay(localDate(new Date()));
       setDescription('');
@@ -54,6 +60,7 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
       { amountCents: cents, categoryId: selected.id, kind, localDate: day, description: description.trim() || undefined },
       {
         onSuccess: () => {
+          haptic('success');
           toast(kind === 'expense' ? `Gasto de ${formatBRL(cents)} adicionado` : `Entrada de ${formatBRL(cents)} adicionada`);
           onClose();
           onSaved?.();
@@ -132,9 +139,19 @@ export function NewExpenseSheet({ state, onClose, onSaved }: Props) {
           {create.error.message}
         </p>
       )}
-      <button type="button" className="btn" onClick={save} disabled={!cents || !selected || create.isPending}>
-        {create.isPending ? 'Salvando…' : kind === 'expense' ? 'Adicionar gasto' : 'Adicionar entrada'}
-      </button>
+      {cents > BIG_CENTS ? (
+        <SlideConfirm
+          label={kind === 'expense' ? 'Deslize para adicionar o gasto' : 'Deslize para adicionar a entrada'}
+          doneLabel="Adicionado"
+          busy={create.isPending}
+          disabled={!selected}
+          onConfirm={save}
+        />
+      ) : (
+        <button type="button" className="btn" onClick={save} disabled={!cents || !selected || create.isPending}>
+          {create.isPending ? 'Salvando…' : kind === 'expense' ? 'Adicionar gasto' : 'Adicionar entrada'}
+        </button>
+      )}
     </Sheet>
   );
 }

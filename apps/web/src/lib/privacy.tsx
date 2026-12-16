@@ -60,7 +60,7 @@ export function useCountUp(target: number, duration = 1000): number {
 interface MoneyProps {
   cents: number;
   /** "auto": − para saídas e + para entradas; "none": só o módulo */
-  sign?: 'auto' | 'none';
+  sign?: 'auto' | 'none' | 'negative';
   /** Valor de destaque: "R$" e centavos menores e mais claros */
   splitSymbol?: boolean;
   symbolStyle?: CSSProperties;
@@ -72,7 +72,8 @@ interface MoneyProps {
 export function Money({ cents, sign = 'none', splitSymbol, symbolStyle, className, style }: MoneyProps) {
   const { hidden } = usePrivacy();
   // Oculto também esconde o sinal: "−R$ ••••" revelaria que o saldo está negativo
-  const prefix = sign === 'auto' && cents !== 0 && !hidden ? (cents < 0 ? '−' : '+') : '';
+  // 'negative' é para saldos: só aparece o menos, nunca o +
+  const prefix = sign === 'none' || cents === 0 || hidden ? '' : cents < 0 ? '−' : sign === 'auto' ? '+' : '';
   const value = hidden ? '••••' : formatAmount(cents);
   return (
     <span className={`num ${className ?? ''}`} style={style}>

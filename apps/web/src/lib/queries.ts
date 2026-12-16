@@ -1,20 +1,28 @@
 import type {
   AccountDTO,
   AnalysisDTO,
+  AskDTO,
   BillsDTO,
   BudgetsDTO,
+  BudgetSuggestionDTO,
+  CalendarDTO,
   CardsDTO,
   CategoryDTO,
   CompareDTO,
   GoalDTO,
   ConnectionsDTO,
+  ForecastDTO,
+  MonthDTO,
   NotificationSettingsDTO,
   Period,
   ReportsDTO,
+  ReviewGroupDTO,
   RuleDTO,
+  SubscriptionsDTO,
   SummaryDTO,
   TransactionDTO,
   TransactionListDTO,
+  WeekDTO,
 } from '@financas/shared';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
@@ -133,6 +141,36 @@ export function useBillAction() {
   });
 }
 
+/** Fechamento de um mês anterior; null não consulta nada. */
+export const useMonth = (month: string | null) =>
+  useQuery({
+    queryKey: ['month', month],
+    queryFn: () => api<MonthDTO>(`/months/${month}`),
+    enabled: !!month,
+    placeholderData: keepPreviousData,
+  });
+
+export const useForecast = () => useQuery({ queryKey: ['forecast'], queryFn: () => api<ForecastDTO>('/forecast') });
+
+export const useCalendar = (month: string) =>
+  useQuery({
+    queryKey: ['calendar', month],
+    queryFn: () => api<CalendarDTO>(`/calendar?month=${month}`),
+    placeholderData: keepPreviousData,
+  });
+
+export const useSubscriptions = () => useQuery({ queryKey: ['subscriptions'], queryFn: () => api<SubscriptionsDTO>('/subscriptions') });
+
+export const useReviewGroups = () =>
+  useQuery({ queryKey: ['review-groups'], queryFn: () => api<{ groups: ReviewGroupDTO[] }>('/review-groups') });
+
+export const useBudgetSuggestions = (enabled: boolean) =>
+  useQuery({ queryKey: ['budget-suggestions'], queryFn: () => api<BudgetSuggestionDTO[]>('/budgets/suggestions'), enabled });
+
+export const useWeek = () => useQuery({ queryKey: ['week'], queryFn: () => api<WeekDTO>('/week') });
+
+export const useAsk = () => useMutation({ mutationFn: (q: string) => api<AskDTO>(`/ask?q=${encodeURIComponent(q)}`) });
+
 export const useReports = () => useQuery({ queryKey: ['reports'], queryFn: () => api<ReportsDTO>('/reports') });
 
 export const useCompare = (a: string, b: string) =>
@@ -200,7 +238,8 @@ function useInvalidateFinance() {
   const qc = useQueryClient();
   return () => {
     void Promise.all([
-      ...['summary', 'analysis', 'budgets', 'transactions', 'cards', 'bill', 'bills', 'similar', 'rules', 'badge', 'reports', 'compare'].map((key) =>
+      ...['summary', 'analysis', 'budgets', 'transactions', 'cards', 'bill', 'bills', 'similar', 'rules', 'badge', 'reports', 'compare',
+        'month', 'forecast', 'calendar', 'subscriptions', 'review-groups', 'budget-suggestions', 'week'].map((key) =>
         qc.invalidateQueries({ queryKey: [key] }),
       ),
       refreshBadge(),
@@ -220,7 +259,7 @@ export function useCreateTransaction() {
 export function useUpdateTransaction() {
   const invalidate = useInvalidateFinance();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; notes?: string | null; tags?: string[]; reviewed?: boolean; amountCents?: number; kind?: 'expense' | 'income'; description?: string; localDate?: string }) =>
+    mutationFn: ({ id, ...body }: { id: string; notes?: string | null; tags?: string[]; reviewed?: boolean; ignored?: boolean; split?: { categoryId: string; cents: number } | null; amountCents?: number; kind?: 'expense' | 'income'; description?: string; localDate?: string }) =>
       api<TransactionDTO>(`/transactions/${id}`, { method: 'PATCH', body }),
     onSuccess: invalidate,
   });
@@ -241,7 +280,7 @@ export function useRecategorize() {
 export function useReview() {
   const invalidate = useInvalidateFinance();
   return useMutation({
-    mutationFn: (body: { ids: string[] } | { all: true }) => api<{ updated: number }>('/transactions/review', { method: 'POST', body }),
+    mutationFn: (body: { ids: string[]; reviewed?: boolean } | { all: true }) => api<{ updated: number }>('/transactions/review', { method: 'POST', body }),
     onSuccess: invalidate,
   });
 }

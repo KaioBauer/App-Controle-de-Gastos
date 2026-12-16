@@ -15,6 +15,17 @@ Navegação: Início, Cartões, Análise, Extrato e o botão +. Orçamentos abre
 ## Fases
 
 - [x] 1. Base visual, navegação e telas existentes
-- [ ] 2. Gestos: revisar em pilha, deslizar a linha, deslizar para confirmar, pilha de cartões, trocar de mês no saldo, desfazer
-- [ ] 3. Novas: previsão, calendário, assinaturas, revisão em lote, lançar por texto, orçamentos sugeridos, resumo da semana, Pergunte ao Kaixa
+- [x] 2. Gestos: revisar em pilha, deslizar a linha, deslizar para confirmar, pilha de cartões, trocar de mês no saldo, desfazer
+- [x] 3. Novas: previsão, calendário, assinaturas, revisão em lote, lançar por texto, orçamentos sugeridos, resumo da semana, Pergunte ao Kaixa
 - [ ] 4. Só com app nativo (Capacitor/Expo): vibração no iPhone, widgets, ações na notificação
+
+Ficaram de fora por pouco ganho: pinça no gráfico, viagem no tempo, moeda para a meta, virar o cartão, rosca giratória.
+
+## Gestos
+
+Todo gesto tem um caminho por toque, e as animações somem com "reduzir movimento" ligado.
+
+- Linha do extrato (`ui/SwipeRow.tsx`): as mesmas ações existem no detalhe da transação.
+- Deslizar para confirmar (`ui/SlideConfirm.tsx`): pagar conta e lançamentos acima de R$ 1.000; dois toques também confirmam.
+- Botão +: tocar abre o leque; segurar e arrastar escolhe direto.
+- "Pergunte ao Kaixa" responde por regras no servidor (`apps/api/src/domain/ask.ts`): nenhum dado sai do app.
