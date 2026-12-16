@@ -8,6 +8,7 @@ import { useGoalAction, useGoals } from '../lib/queries';
 import { Ring } from '../ui/charts';
 import { AmountDisplay, Keypad, useCentsInput, useShake } from '../ui/Keypad';
 import { Sheet, useSheet } from '../ui/Sheet';
+import { SlideConfirm } from '../ui/SlideConfirm';
 import { useToast } from '../ui/Toast';
 
 const monthYear = new Intl.DateTimeFormat('pt-BR', { month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -249,9 +250,22 @@ function GoalDetail({ goal, onEdit }: { goal: GoalDTO; onEdit: () => void }) {
       )}
       <Keypad onPress={press} />
       {action.error && <p className="small" style={{ color: 'var(--danger)', textAlign: 'center' }}>{action.error.message}</p>}
-      <button type="button" className="btn" disabled={busy || action.isPending} onClick={() => (!cents ? amount.shake() : kind === 'deposit' ? void drop() : submit())}>
-        {kind === 'deposit' ? 'Guardar' : 'Retirar'}
-      </button>
+      {kind === 'deposit' ? (
+        <button type="button" className="btn" disabled={busy || action.isPending} onClick={() => (cents ? void drop() : amount.shake())}>
+          Guardar
+        </button>
+      ) : (
+        <SlideConfirm
+          label="Deslize para retirar"
+          doneLabel="Retirado"
+          busy={action.isPending}
+          onConfirm={() => {
+            if (cents) return submit();
+            amount.shake();
+            return false;
+          }}
+        />
+      )}
 
       {goal.contributions.length > 0 && (
         <section className="stack" style={{ gap: 6 }} aria-label="Histórico">
@@ -347,14 +361,13 @@ function GoalForm({ goal, onDone }: { goal: GoalDTO | null; onDone: () => void }
         </button>
         {goal &&
           (confirmDelete ? (
-            <button
-              type="button"
-              className="btn"
-              style={{ background: 'var(--danger)', color: '#fff' }}
-              onClick={() => action.mutate({ type: 'delete', id: goal.id }, { onSuccess: () => { toast('Meta excluída'); onDone(); } })}
-            >
-              Excluir de vez
-            </button>
+            <SlideConfirm
+              tone="danger"
+              label="Deslize para excluir"
+              doneLabel="Excluída"
+              busy={action.isPending}
+              onConfirm={() => action.mutate({ type: 'delete', id: goal.id }, { onSuccess: () => { toast('Meta excluída'); onDone(); } })}
+            />
           ) : (
             <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
               Excluir meta

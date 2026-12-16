@@ -18,6 +18,7 @@ import { cleanName } from '../lib/names';
 import { Switch } from './common';
 import { CategoryIcon } from './icons';
 import { Sheet, useSheet } from './Sheet';
+import { SlideConfirm } from './SlideConfirm';
 import { useToast } from './Toast';
 
 const OpenTxContext = createContext<((tx: TransactionDTO, options?: { split?: boolean }) => void) | null>(null);
@@ -374,12 +375,12 @@ function TransactionDetails({ tx, startSplit, onClose, onChange }: { tx: Transac
         {tx.manual &&
           (confirmDelete ? (
             <div className="stack" style={{ gap: 4 }}>
-              <button
-                type="button"
-                className="btn"
-                style={{ background: 'var(--danger)', color: '#fff' }}
-                disabled={remove.isPending}
-                onClick={() =>
+              <SlideConfirm
+                tone="danger"
+                label="Deslize para apagar"
+                doneLabel="Apagado"
+                busy={remove.isPending}
+                onConfirm={() =>
                   remove.mutate(tx.id, {
                     onSuccess: () => {
                       toast(`Lançamento de ${formatBRL(Math.abs(tx.amountCents))} apagado`);
@@ -387,9 +388,7 @@ function TransactionDetails({ tx, startSplit, onClose, onChange }: { tx: Transac
                     },
                   })
                 }
-              >
-                Apagar de vez
-              </button>
+              />
               <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>
                 Cancelar
               </button>

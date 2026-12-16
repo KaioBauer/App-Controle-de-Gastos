@@ -877,10 +877,11 @@ html[data-dock='away'] .search-dock { transform: translateY(74px); }
 /* Deslizar para confirmar */
 .slide { position: relative; width: 100%; height: 52px; border-radius: 26px; background: var(--fill); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; flex-shrink: 0; }
 .slide-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 26px; background: var(--accent); transition: width 0.27s var(--ease); }
-.slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 56px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 0 56px; font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ink); transition: clip-path 0.27s var(--ease); }
 .slide[data-done='true'] .slide-label { color: var(--on-accent); }
 .slide-knob { position: absolute; left: 4px; top: 4px; width: 44px; height: 44px; border-radius: 22px; background: var(--on-accent); color: #d4ff3f; display: flex; align-items: center; justify-content: center; transition: transform 0.27s var(--ease); }
 .slide[data-dragging='true'] .slide-fill,
+.slide[data-dragging='true'] .slide-label,
 .slide[data-dragging='true'] .slide-knob { transition: none; }
 .slide:disabled { opacity: 0.6; }
 
@@ -1041,3 +1042,9 @@ button.item { -webkit-touch-callout: none; user-select: none; -webkit-user-selec
 .notice-x { flex-shrink: 0; width: 44px; height: 44px; margin: 6px 4px 0 0; display: grid; place-items: center; color: var(--ink-4); }
 .notice-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 4px; background: var(--danger); vertical-align: 1px; }
 .bell-dot { position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 5px; background: var(--danger); box-shadow: 0 0 0 2px var(--surface); }
+
+/* Deslizar para o que não tem volta */
+.btn + .slide { margin-top: 6px; }
+.slide[data-tone='danger'] .slide-fill { background: var(--danger); }
+.slide[data-tone='danger'] .slide-knob { background: #fff; color: #c22f2f; }
+.slide[data-tone='danger'][data-done='true'] .slide-label { color: #fff; }

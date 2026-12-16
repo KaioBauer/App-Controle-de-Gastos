@@ -7,6 +7,7 @@ import { Money } from '../lib/privacy';
 import { useAddConnection, useConnections, useRegisterWebhook, useRemoveConnection, useSyncConnection } from '../lib/queries';
 import { OfflineBanner, PageHeader } from '../ui/common';
 import { Sheet, useSheet } from '../ui/Sheet';
+import { SlideConfirm } from '../ui/SlideConfirm';
 import { useToast } from '../ui/Toast';
 
 const HEALTH: Record<ConnectionHealth, { label: string; cls: string }> = {
@@ -375,12 +376,12 @@ function RemoveConnection({ connection, onDone }: { connection: ConnectionDTO | 
         conexão continua no Meu Pluggy e pode ser adicionada de novo depois.
       </p>
       <div className="stack" style={{ gap: 4 }}>
-        <button
-          type="button"
-          className="btn"
-          style={{ background: 'var(--danger)', color: '#fff' }}
-          disabled={remove.isPending}
-          onClick={() =>
+        <SlideConfirm
+          tone="danger"
+          label="Deslize para remover"
+          doneLabel="Removendo…"
+          busy={remove.isPending}
+          onConfirm={() =>
             remove.mutate(connection.itemId, {
               onSuccess: () => {
                 toast(`${connection.connectorName} removido`);
@@ -388,9 +389,7 @@ function RemoveConnection({ connection, onDone }: { connection: ConnectionDTO | 
               },
             })
           }
-        >
-          {remove.isPending ? 'Removendo…' : 'Remover conexão'}
-        </button>
+        />
         <button type="button" className="btn btn-ghost" onClick={onDone}>
           Cancelar
         </button>

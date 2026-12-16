@@ -8,7 +8,7 @@ const DONE_AT = 0.92;
 const ARMED_MS = 4000;
 
 /**
- * Deslizar para confirmar, para o que envolve valores altos. Sem arrastar também funciona:
+ * Deslizar para confirmar, para valores altos e para o que não tem volta (`tone="danger"`). Sem arrastar também funciona:
  * o primeiro toque arma o botão por 4 s e o segundo confirma.
  */
 export function SlideConfirm({
@@ -17,12 +17,15 @@ export function SlideConfirm({
   onConfirm,
   disabled,
   busy,
+  tone,
 }: {
   label: string;
   doneLabel: string;
-  onConfirm: () => void;
+  /** Devolver `false` recusa (ex.: falta o valor) e a barra volta ao início */
+  onConfirm: () => void | false;
   disabled?: boolean;
   busy?: boolean;
+  tone?: 'danger';
 }) {
   const root = useRef<HTMLButtonElement>(null);
   const start = useRef<number | null>(null);
@@ -50,10 +53,10 @@ export function SlideConfirm({
   const max = () => (root.current?.clientWidth ?? 0) - KNOB - PAD * 2;
   const confirm = () => {
     setArmed(false);
+    if (onConfirm() === false) return setX(0);
     setDone(true);
     setX(max());
-    haptic('success');
-    onConfirm();
+    haptic(tone === 'danger' ? 'warning' : 'success');
   };
 
   const onDown = (e: PointerEvent) => {
@@ -90,6 +93,7 @@ export function SlideConfirm({
       className="slide"
       data-dragging={dragging}
       data-done={done}
+      data-tone={tone}
       disabled={disabled || busy}
       onPointerDown={onDown}
       onPointerMove={onMove}
@@ -110,7 +114,8 @@ export function SlideConfirm({
       }}
     >
       <span className="slide-fill" style={{ width: x + KNOB + PAD * 2 }} aria-hidden="true" />
-      <span className="slide-label" aria-live="polite">
+      {/* O texto some por baixo do preenchimento em vez de ficar ilegível em cima dele */}
+      <span className="slide-label" aria-live="polite" style={done ? undefined : { clipPath: `inset(0 0 0 ${x + KNOB + PAD}px)` }}>
         {done ? doneLabel : armed ? 'Toque de novo para confirmar' : label}
       </span>
       <span className="slide-knob" style={{ transform: `translateX(${x}px)` }} aria-hidden="true">

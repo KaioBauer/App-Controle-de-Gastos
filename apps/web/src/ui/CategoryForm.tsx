@@ -5,6 +5,7 @@ import { useCategoryAction } from '../lib/queries';
 import { catVars } from '../lib/category-color';
 import { CATEGORY_ICONS, CategoryIcon } from './icons';
 import { Sheet, useSheet } from './Sheet';
+import { SlideConfirm } from './SlideConfirm';
 import { useToast } from './Toast';
 
 /** Ícones oferecidos ao criar/editar (sem os reservados para entrada/transferência) */
@@ -111,11 +112,12 @@ export function CategoryForm({ category, kind, onDone, onCreated }: FormProps) {
         {category &&
           !category.isDefault &&
           (confirmDelete ? (
-            <button
-              type="button"
-              className="btn"
-              style={{ background: 'var(--danger)', color: '#fff' }}
-              onClick={() =>
+            <SlideConfirm
+              tone="danger"
+              label="Deslize para excluir"
+              doneLabel="Excluída"
+              busy={action.isPending}
+              onConfirm={() =>
                 action.mutate(
                   { type: 'delete', id: category.id },
                   {
@@ -127,9 +129,7 @@ export function CategoryForm({ category, kind, onDone, onCreated }: FormProps) {
                   },
                 )
               }
-            >
-              Excluir de vez
-            </button>
+            />
           ) : (
             <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
               Excluir categoria

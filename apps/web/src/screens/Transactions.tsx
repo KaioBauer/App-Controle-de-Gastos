@@ -10,6 +10,7 @@ import { BankBanner, CompactTitle, ListSkeleton, OfflineBanner, TxRow } from '..
 import { CategoryIcon } from '../ui/icons';
 import { Sheet, useSheet } from '../ui/Sheet';
 import { SwipeRow, type SwipeAction } from '../ui/SwipeRow';
+import { SlideConfirm } from '../ui/SlideConfirm';
 import { useToast } from '../ui/Toast';
 import { useOpenTransaction } from '../ui/TransactionSheet';
 
@@ -233,15 +234,12 @@ export function Transactions() {
       )}
 
       {unreviewed && items.length > 0 && (
-        <button
-          type="button"
-          className="btn"
-          style={{ background: 'var(--surface)', color: 'var(--ink)' }}
-          disabled={review.isPending}
-          onClick={() => review.mutate({ all: true }, { onSuccess: (r) => toast(`${r.updated} transações revisadas`) })}
-        >
-          Marcar todas como revisadas
-        </button>
+        <SlideConfirm
+          label="Deslize para revisar todas"
+          doneLabel="Revisadas"
+          busy={review.isPending}
+          onConfirm={() => review.mutate({ all: true }, { onSuccess: (r) => toast(`${r.updated} transações revisadas`), onError: (e) => toast(`Não salvou: ${e.message}`) })}
+        />
       )}
 
       {q.error && !q.data && <p className="muted">Não foi possível carregar. {q.error.message}</p>}

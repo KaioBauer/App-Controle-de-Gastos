@@ -32,4 +32,5 @@ Todo gesto tem um caminho por toque, e as animações somem com "reduzir movimen
 - Meta: arrastar a moeda até o anel guarda o valor, como o botão Guardar.
 - Segurar uma transação abre a prévia; tocar abre o detalhe.
 - Notificações (sino do Início): lista o que já foi avisado; remover uma, ou limpar tudo, só esconde (o registro evita aviso repetido).
+- Deslizar para confirmar: valores altos e conta paga (lima); apagar lançamento, excluir conta, meta ou categoria e remover conexão (vermelho); revisar todas e retirar da meta.
 - "Pergunte ao Kaixa" responde por regras no servidor (`apps/api/src/domain/ask.ts`): nenhum dado sai do app.

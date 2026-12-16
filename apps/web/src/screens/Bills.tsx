@@ -356,14 +356,13 @@ function BillForm({ bill, draft, onDone }: { bill: BillDTO | null; draft: BillIn
         </button>
         {bill &&
           (confirmDelete ? (
-            <button
-              type="button"
-              className="btn"
-              style={{ background: 'var(--danger)', color: '#fff' }}
-              onClick={() => action.mutate({ type: 'delete', id: bill.id }, { onSuccess: () => { toast('Conta excluída'); onDone(); } })}
-            >
-              Excluir de vez
-            </button>
+            <SlideConfirm
+              tone="danger"
+              label="Deslize para excluir"
+              doneLabel="Excluída"
+              busy={action.isPending}
+              onConfirm={() => action.mutate({ type: 'delete', id: bill.id }, { onSuccess: () => { toast('Conta excluída'); onDone(); } })}
+            />
           ) : (
             <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
               Excluir conta
