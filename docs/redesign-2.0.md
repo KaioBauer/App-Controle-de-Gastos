@@ -31,4 +31,5 @@ Todo gesto tem um caminho por toque, e as animações somem com "reduzir movimen
 - Análise: pinça no gráfico muda entre ano, mês e semana; a rosca gira ou responde ao toque na fatia.
 - Meta: arrastar a moeda até o anel guarda o valor, como o botão Guardar.
 - Segurar uma transação abre a prévia; tocar abre o detalhe.
+- Notificações (sino do Início): lista o que já foi avisado; remover uma, ou limpar tudo, só esconde (o registro evita aviso repetido).
 - "Pergunte ao Kaixa" responde por regras no servidor (`apps/api/src/domain/ask.ts`): nenhum dado sai do app.

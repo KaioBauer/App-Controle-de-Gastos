@@ -224,6 +224,20 @@ export interface BillsDTO {
   upcoming: UpcomingDTO[];
 }
 
+export interface NotificationDTO {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  url: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface NotificationsDTO {
+  items: NotificationDTO[];
+}
+
 export interface NotificationSettingsDTO {
   newTransaction: boolean;
   /** Só avisa transações a partir deste valor (0 = todas) */

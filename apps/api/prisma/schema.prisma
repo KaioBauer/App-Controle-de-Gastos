@@ -435,7 +435,11 @@ model NotificationOutbox {
   url       String
   createdAt DateTime  @default(now())
   sentAt    DateTime?
+  // Tela de notificações. Limpar só esconde: a linha segura a dedupeKey
+  readAt    DateTime?
+  clearedAt DateTime?
 
   @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
   @@index([sentAt])
 }

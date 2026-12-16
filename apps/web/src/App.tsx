@@ -22,6 +22,7 @@ import { Review } from './screens/Review';
 import { Rules } from './screens/Rules';
 import { Security } from './screens/Security';
 import { Settings } from './screens/Settings';
+import { Notifications } from './screens/Notifications';
 import { Subscriptions } from './screens/Subscriptions';
 import { Transactions } from './screens/Transactions';
 import { Week } from './screens/Week';
@@ -249,6 +250,7 @@ export function App() {
         <Route path="/contas" element={<Bills />} />
         <Route path="/revisar" element={<Review />} />
         <Route path="/calendario" element={<Calendar />} />
+        <Route path="/notificacoes" element={<Notifications />} />
         <Route path="/assinaturas" element={<Subscriptions />} />
         <Route path="/semana" element={<Week />} />
         <Route path="/perguntar" element={<Ask />} />

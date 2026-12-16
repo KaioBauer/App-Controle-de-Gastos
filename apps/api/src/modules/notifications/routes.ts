@@ -1,4 +1,4 @@
-import type { NotificationSettingsDTO } from '@financas/shared';
+import type { NotificationsDTO, NotificationSettingsDTO } from '@financas/shared';
 import type { NotificationSettings } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -23,6 +23,10 @@ const body = z.object({
   quietEnd: z.string().regex(HHMM).nullable(),
 });
 
+/** A tela mostra os mais recentes; "Limpar tudo" vale também para os que passam disso */
+const LIST_MAX = 200;
+const idList = z.array(z.string().max(64)).min(1);
+
 function toDTO(s: NotificationSettings): NotificationSettingsDTO {
   return {
     newTransaction: s.newTransaction,
@@ -42,6 +46,34 @@ function toDTO(s: NotificationSettings): NotificationSettingsDTO {
 
 export async function notificationRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
+
+  app.get('/notifications', async (): Promise<NotificationsDTO> => {
+    const rows = await prisma.notificationOutbox.findMany({ where: { clearedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: LIST_MAX });
+    return {
+      items: rows.map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, url: n.url, createdAt: n.createdAt.toISOString(), read: n.readAt !== null })),
+    };
+  });
+
+  app.get('/notifications/unread', async () => ({ count: await prisma.notificationOutbox.count({ where: { clearedAt: null, readAt: null } }) }));
+
+  app.post('/notifications/read', async (request, reply) => {
+    const b = z.object({ ids: idList }).safeParse(request.body);
+    if (!b.success) return reply.code(400).send({ error: 'Dados inválidos' });
+    await prisma.notificationOutbox.updateMany({ where: { id: { in: b.data.ids }, readAt: null }, data: { readAt: new Date() } });
+    return { ok: true };
+  });
+
+  // Limpa as escolhidas (ids nulo = todas) e devolve quais foram, para o "Desfazer"
+  app.post('/notifications/clear', async (request, reply) => {
+    const b = z.object({ ids: idList.nullable(), cleared: z.boolean() }).refine((x) => x.cleared || x.ids).safeParse(request.body);
+    if (!b.success) return reply.code(400).send({ error: 'Dados inválidos' });
+    const { ids, cleared } = b.data;
+    const rows = await prisma.notificationOutbox.findMany({ where: { ...(ids ? { id: { in: ids } } : {}), clearedAt: cleared ? null : { not: null } }, select: { id: true } });
+    const found = rows.map((r) => r.id);
+    const now = new Date();
+    await prisma.notificationOutbox.updateMany({ where: { id: { in: found } }, data: cleared ? { clearedAt: now, readAt: now } : { clearedAt: null } });
+    return { ids: found };
+  });
 
   app.get('/settings/notifications', async () => toDTO(await getSettings()));
 

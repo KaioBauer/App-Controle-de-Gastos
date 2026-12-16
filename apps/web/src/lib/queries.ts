@@ -14,6 +14,7 @@ import type {
   ConnectionsDTO,
   ForecastDTO,
   MonthDTO,
+  NotificationsDTO,
   NotificationSettingsDTO,
   Period,
   ReportsDTO,
@@ -89,6 +90,42 @@ export const useSimilar = (id: string | null) =>
 
 export const useUnreviewedCount = () =>
   useQuery({ queryKey: ['badge'], queryFn: () => api<{ count: number }>('/badge') });
+
+export const useNotifications = () =>
+  useQuery({ queryKey: ['notifications', 'list'], queryFn: () => api<NotificationsDTO>('/notifications') });
+
+export const useUnreadNotifications = () =>
+  useQuery({ queryKey: ['notifications', 'unread'], queryFn: () => api<{ count: number }>('/notifications/unread') });
+
+export function useReadNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api('/notifications/read', { method: 'POST', body: { ids } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  });
+}
+
+/** Limpa (ids nulo = todas) ou traz de volta. */
+export function useClearNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { ids: string[] | null; cleared: boolean }) => api<{ ids: string[] }>('/notifications/clear', { method: 'POST', body }),
+    onSuccess: (_r, { ids, cleared }) => {
+      // "Limpar tudo" também tira da central de notificações do aparelho
+      if (cleared && !ids) void closeShownNotifications();
+      return qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+}
+
+async function closeShownNotifications() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    for (const n of (await reg?.getNotifications()) ?? []) n.close();
+  } catch {
+    // Navegador sem suporte: a lista do app já foi limpa
+  }
+}
 
 export const useNotificationSettings = () =>
   useQuery({ queryKey: ['notification-settings'], queryFn: () => api<NotificationSettingsDTO>('/settings/notifications') });
@@ -243,7 +280,7 @@ function useInvalidateFinance() {
   return () => {
     void Promise.all([
       ...['summary', 'analysis', 'budgets', 'transactions', 'cards', 'bill', 'bills', 'similar', 'rules', 'badge', 'reports', 'compare',
-        'month', 'balance-days', 'forecast', 'calendar', 'subscriptions', 'review-groups', 'budget-suggestions', 'week'].map((key) =>
+        'month', 'notifications', 'balance-days', 'forecast', 'calendar', 'subscriptions', 'review-groups', 'budget-suggestions', 'week'].map((key) =>
         qc.invalidateQueries({ queryKey: [key] }),
       ),
       refreshBadge(),

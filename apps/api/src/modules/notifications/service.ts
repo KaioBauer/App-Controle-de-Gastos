@@ -75,7 +75,7 @@ export class Notifier {
     const s = settings ?? (await getSettings());
     if (isInQuietHours(now, s.quietStart, s.quietEnd)) return { sent: 0, quiet: true };
 
-    const pending = await prisma.notificationOutbox.findMany({ where: { sentAt: null }, orderBy: { createdAt: 'asc' }, take: 20 });
+    const pending = await prisma.notificationOutbox.findMany({ where: { sentAt: null, clearedAt: null }, orderBy: { createdAt: 'asc' }, take: 20 });
     if (pending.length === 0) return { sent: 0, quiet: false };
 
     const badge = await unreviewedCount();

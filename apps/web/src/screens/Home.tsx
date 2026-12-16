@@ -5,7 +5,7 @@ import { Bell, CalendarDays, ChartNoAxesColumn, Check, ChevronRight, MessageCirc
 import { useRef } from 'react';
 import { Link } from 'react-router';
 import { Money } from '../lib/privacy';
-import { useAnalysis, useBills, useForecast, useSummary, useUnreviewedCount } from '../lib/queries';
+import { useAnalysis, useBills, useForecast, useSummary, useUnreviewedCount, useUnreadNotifications } from '../lib/queries';
 import { BalanceCard } from '../ui/BalanceCard';
 import { BankBanner, ListSkeleton, OfflineBanner, relativeDay, TxRow } from '../ui/common';
 import { fmtDue, UpcomingRow } from './Bills';
@@ -102,6 +102,7 @@ export function Home() {
   const today = localDate(now);
   const yesterday = addDays(today, -1);
   const analysis = useAnalysis('month').data;
+  const unread = useUnreadNotifications().data?.count ?? 0;
 
   return (
     <main className="page">
@@ -115,8 +116,9 @@ export function Home() {
             <span style={{ fontSize: 17, fontWeight: 600 }}>{name}</span>
           </span>
         </Link>
-        <Link to="/ajustes/notificacoes" className="round-btn press" aria-label="Notificações">
+        <Link to="/notificacoes" className="round-btn press" style={{ position: 'relative' }} aria-label={unread ? `Notificações, ${unread} ${unread === 1 ? 'nova' : 'novas'}` : 'Notificações'}>
           <Bell size={20} strokeWidth={1.8} aria-hidden="true" />
+          {unread > 0 && <span className="bell-dot" aria-hidden="true" />}
         </Link>
       </div>
 
