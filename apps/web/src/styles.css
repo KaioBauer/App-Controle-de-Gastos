@@ -47,6 +47,8 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --gutter: 20px;
   --dock-bottom: calc(max(var(--safe-bottom), 12px) + 12px);
+  /* Escondida: altura + distância da borda (maior no iPhone) + sobra para a sombra */
+  --dock-away: calc(100% + var(--dock-bottom) + 48px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-sheet: cubic-bezier(0.2, 0.9, 0.2, 1);
 }
@@ -767,7 +769,7 @@ html.app-locked body > *:not(.lock-screen) { visibility: hidden !important; }
 html.app-locked body { overflow: hidden; }
 /* Em Ajustes a barra desce e some (volta deslizando ao sair) */
 .dock { transition: transform 0.35s var(--ease-sheet), opacity 0.25s ease; }
-.dock[data-hidden='true'] { transform: translateY(calc(100% + 40px)); opacity: 0; }
+.dock[data-hidden='true'] { transform: translateY(var(--dock-away)); opacity: 0; }
 
 /*
  * Sem zoom, como num app: o iOS aproxima a tela ao focar um campo com letra menor que 16px
@@ -839,7 +841,7 @@ html { touch-action: manipulation; }
 .compact-title[data-shown='true'] { opacity: 1; transform: none; }
 
 /* A barra sai do caminho ao rolar; o foco do teclado a traz de volta */
-html[data-dock='away'] .dock:not([data-fan-open='true']):not(:focus-within) { transform: translateY(calc(100% + 40px)); }
+html[data-dock='away'] .dock:not([data-fan-open='true']):not(:focus-within) { transform: translateY(var(--dock-away)); }
 .search-dock { transition: transform 0.35s var(--ease-sheet); }
 html[data-dock='away'] .search-dock { transform: translateY(74px); }
 
