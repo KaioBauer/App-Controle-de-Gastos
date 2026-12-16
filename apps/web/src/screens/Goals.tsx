@@ -1,10 +1,12 @@
 import type { GoalDTO } from '@financas/shared';
 import { formatAmount, formatBRL, toCents } from '@financas/shared';
 import { Plus, Target, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
-import { Money, usePrivacy } from '../lib/privacy';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { haptic } from '../lib/haptics';
+import { Money, reducedMotion, usePrivacy } from '../lib/privacy';
 import { useGoalAction, useGoals } from '../lib/queries';
-import { Keypad, useCentsInput } from '../ui/Keypad';
+import { Ring } from '../ui/charts';
+import { AmountDisplay, Keypad, useCentsInput, useShake } from '../ui/Keypad';
 import { Sheet, useSheet } from '../ui/Sheet';
 import { useToast } from '../ui/Toast';
 
@@ -114,12 +116,68 @@ export function Goals() {
   );
 }
 
+/** Distância do centro da meta em que a moeda cai dentro */
+const DROP_PX = 72;
+
 function GoalDetail({ goal, onEdit }: { goal: GoalDTO; onEdit: () => void }) {
   const [kind, setKind] = useState<'deposit' | 'withdraw'>('deposit');
   const { cents, setCents, press } = useCentsInput();
   const action = useGoalAction();
   const toast = useToast();
   const { hidden } = usePrivacy();
+  const amount = useShake<HTMLDivElement>();
+  const jar = useRef<HTMLDivElement>(null);
+  const coin = useRef<HTMLButtonElement>(null);
+  const grab = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  /** Do centro da moeda (parada) ao centro da meta */
+  const toJar = () => {
+    const a = jar.current!.getBoundingClientRect();
+    const b = coin.current!.getBoundingClientRect();
+    return { x: a.left + a.width / 2 - (b.left + b.width / 2), y: a.top + a.height / 2 - (b.top + b.height / 2) };
+  };
+  const place = (x: number, y: number, animate: boolean) => {
+    if (!coin.current) return;
+    coin.current.style.transition = animate ? 'translate 0.415s cubic-bezier(0.2, 0.9, 0.3, 1.2)' : 'none';
+    coin.current.style.translate = x || y ? `${x}px ${y}px` : '';
+  };
+  /** A moeda cai na meta e só então o valor é guardado */
+  const drop = async () => {
+    if (busy) return;
+    setBusy(true);
+    if (coin.current && jar.current && !reducedMotion()) {
+      const d = toJar();
+      await coin.current
+        .animate([{ transform: 'none' }, { transform: `translate(${d.x}px, ${d.y}px) scale(0.4)`, opacity: 0.2 }], { duration: 415, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' })
+        .finished.catch(() => {});
+      jar.current?.animate([{ scale: 1 }, { scale: 1.12 }, { scale: 1 }], { duration: 270, easing: 'ease-out' });
+    }
+    haptic('success');
+    submit();
+  };
+  const onCoinMove = (e: PointerEvent) => {
+    const g = grab.current;
+    if (!g) return;
+    const x = e.clientX - g.x;
+    const y = e.clientY - g.y;
+    if (Math.hypot(x, y) > 6) dragged.current = true;
+    place(x, y, false);
+    const d = toJar();
+    const near = Math.hypot(d.x, d.y) < DROP_PX;
+    if (near && !over) haptic('selection');
+    setOver(near);
+  };
+  const onCoinUp = (e: PointerEvent) => {
+    if (!grab.current) return;
+    grab.current = null;
+    setOver(false);
+    const d = toJar();
+    if (e.type === 'pointerup' && dragged.current && Math.hypot(d.x, d.y) < DROP_PX) void drop();
+    else place(0, 0, true);
+  };
 
   const submit = () =>
     action.mutate(
@@ -129,14 +187,23 @@ function GoalDetail({ goal, onEdit }: { goal: GoalDTO; onEdit: () => void }) {
           toast(kind === 'deposit' ? `${formatBRL(cents)} guardados em ${goal.name}` : `${formatBRL(cents)} retirados de ${goal.name}`);
           setCents(0);
         },
+        onSettled: () => {
+          setBusy(false);
+          place(0, 0, false);
+        },
       },
     );
 
   return (
     <>
       <div className="stack" style={{ alignItems: 'center', gap: 6 }}>
-        <span className="small muted">Guardado</span>
-        <Money cents={goal.savedCents} style={{ fontSize: 40, fontWeight: 600, lineHeight: 1 }} />
+        <div ref={jar} className="jar" data-over={over}>
+          <Ring pct={goal.pct} color="var(--pos)" size={88} label="Progresso da meta" />
+        </div>
+        <span className="small muted" style={{ marginTop: 4 }}>
+          Guardado
+        </span>
+        <Money cents={goal.savedCents} style={{ fontSize: 24, fontWeight: 600, lineHeight: 1 }} />
         <span className="small muted">
           de <Money cents={goal.targetCents} /> · {goalHint(goal, hidden)}
         </span>
@@ -151,15 +218,38 @@ function GoalDetail({ goal, onEdit }: { goal: GoalDTO; onEdit: () => void }) {
           Retirar
         </button>
       </div>
-      <div className="stack" style={{ alignItems: 'center' }}>
-        <span className="num" style={{ fontSize: 40, fontWeight: 600, lineHeight: 1, color: cents ? 'var(--ink)' : 'var(--ink-4)' }} aria-live="polite">
-          <span style={{ fontSize: 20, marginRight: 6, color: 'var(--ink-3)' }}>R$</span>
-          {formatAmount(cents)}
-        </span>
+      <div ref={amount.ref} className="stack" style={{ alignItems: 'center', position: 'relative', minHeight: 56, justifyContent: 'center' }}>
+        <AmountDisplay cents={cents} />
+        {kind === 'deposit' && cents > 0 && (
+          <button
+            ref={coin}
+            type="button"
+            className="coin"
+            aria-label={`Guardar ${formatBRL(cents)}`}
+            disabled={busy}
+            onPointerDown={(e) => {
+              if (busy) return;
+              dragged.current = false;
+              grab.current = { x: e.clientX, y: e.clientY };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={onCoinMove}
+            onPointerUp={onCoinUp}
+            onPointerCancel={onCoinUp}
+            onClick={() => !dragged.current && void drop()}
+          >
+            R$
+          </button>
+        )}
       </div>
+      {kind === 'deposit' && cents > 0 && (
+        <span className="small muted" style={{ textAlign: 'center', marginTop: -10 }}>
+          Arraste a moeda até a meta ou toque em Guardar
+        </span>
+      )}
       <Keypad onPress={press} />
       {action.error && <p className="small" style={{ color: 'var(--danger)', textAlign: 'center' }}>{action.error.message}</p>}
-      <button type="button" className="btn" disabled={!cents || action.isPending} onClick={submit}>
+      <button type="button" className="btn" disabled={busy || action.isPending} onClick={() => (!cents ? amount.shake() : kind === 'deposit' ? void drop() : submit())}>
         {kind === 'deposit' ? 'Guardar' : 'Retirar'}
       </button>
 

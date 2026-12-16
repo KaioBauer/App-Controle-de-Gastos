@@ -1,5 +1,5 @@
 import { formatAmount } from '@financas/shared';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 const KEY = 'hide-values';
 
@@ -11,11 +11,22 @@ function readStored(): boolean {
   }
 }
 
-const PrivacyContext = createContext<{ hidden: boolean; toggle: () => void }>({ hidden: false, toggle: () => {} });
+const SCRAMBLE_MS = 320;
+const SCRAMBLE_STEP = 40;
+
+const PrivacyContext = createContext<{ hidden: boolean; scrambling: boolean; tick: number; toggle: () => void }>({ hidden: false, scrambling: false, tick: 0, toggle: () => {} });
 
 export function PrivacyProvider({ children }: { children: ReactNode }) {
   const [hidden, setHidden] = useState(readStored);
+  // Conta os quadros do embaralhar: cada troca faz os valores sortearem outros dígitos
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!tick) return;
+    const t = setTimeout(() => setTick((n) => (n * SCRAMBLE_STEP >= SCRAMBLE_MS ? 0 : n + 1)), SCRAMBLE_STEP);
+    return () => clearTimeout(t);
+  }, [tick]);
   const toggle = useCallback(() => {
+    if (!reducedMotion()) setTick(1);
     setHidden((h) => {
       try {
         localStorage.setItem(KEY, h ? '0' : '1');
@@ -25,12 +36,12 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
       return !h;
     });
   }, []);
-  return <PrivacyContext.Provider value={{ hidden, toggle }}>{children}</PrivacyContext.Provider>;
+  return <PrivacyContext.Provider value={useMemo(() => ({ hidden, scrambling: tick > 0, tick, toggle }), [hidden, tick, toggle])}>{children}</PrivacyContext.Provider>;
 }
 
 export const usePrivacy = () => useContext(PrivacyContext);
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Anima a troca de valores (ease-out cúbico, 1s), como no saldo do design. */
 export function useCountUp(target: number, duration = 1000): number {
@@ -70,21 +81,22 @@ interface MoneyProps {
 
 /** Valor em BRL que respeita "ocultar valores". */
 export function Money({ cents, sign = 'none', splitSymbol, symbolStyle, className, style }: MoneyProps) {
-  const { hidden } = usePrivacy();
+  const { hidden, scrambling } = usePrivacy();
   // Oculto também esconde o sinal: "−R$ ••••" revelaria que o saldo está negativo
   // 'negative' é para saldos: só aparece o menos, nunca o +
   const prefix = sign === 'none' || cents === 0 || hidden ? '' : cents < 0 ? '−' : sign === 'auto' ? '+' : '';
-  const value = hidden ? '••••' : formatAmount(cents);
+  const value = scrambling ? formatAmount(cents).replace(/\d/g, () => String(Math.floor(Math.random() * 10))) : hidden ? '••••' : formatAmount(cents);
+  const masked = hidden && !scrambling;
   return (
     <span className={`num ${className ?? ''}`} style={style}>
       {hidden && <span className="visually-hidden">Valor oculto</span>}
-      <span aria-hidden={hidden || undefined}>
+      <span aria-hidden={hidden || scrambling || undefined}>
         {splitSymbol ? (
           <>
             {prefix}
             <span style={{ marginRight: '0.12em', fontSize: '0.42em', fontWeight: 500, color: 'var(--ink-3)', ...symbolStyle }}>R$</span>
-            {hidden ? value : value.slice(0, -3)}
-            {!hidden && <span style={{ fontSize: '0.52em', color: 'var(--ink-2)' }}>{value.slice(-3)}</span>}
+            {masked ? value : value.slice(0, -3)}
+            {!masked && <span style={{ fontSize: '0.52em', color: 'var(--ink-2)' }}>{value.slice(-3)}</span>}
           </>
         ) : (
           `${prefix}R$ ${value}`

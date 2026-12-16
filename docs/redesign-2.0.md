@@ -19,8 +19,6 @@ Navegação: Início, Cartões, Análise, Extrato e o botão +. Orçamentos abre
 - [x] 3. Novas: previsão, calendário, assinaturas, revisão em lote, lançar por texto, orçamentos sugeridos, resumo da semana, Pergunte ao Kaixa
 - [ ] 4. Só com app nativo (Capacitor/Expo): vibração no iPhone, widgets, ações na notificação
 
-Ficaram de fora por pouco ganho: pinça no gráfico, viagem no tempo, moeda para a meta, virar o cartão, rosca giratória.
-
 ## Gestos
 
 Todo gesto tem um caminho por toque, e as animações somem com "reduzir movimento" ligado.
@@ -28,4 +26,9 @@ Todo gesto tem um caminho por toque, e as animações somem com "reduzir movimen
 - Linha do extrato (`ui/SwipeRow.tsx`): as mesmas ações existem no detalhe da transação.
 - Deslizar para confirmar (`ui/SlideConfirm.tsx`): pagar conta e lançamentos acima de R$ 1.000; dois toques também confirmam.
 - Botão +: tocar abre o leque; segurar e arrastar escolhe direto.
+- Saldo: segurar e arrastar (ou tocar no nome do mês) mostra o saldo de cada dia, 90 para trás e 30 para a frente. O futuro desconta só contas e faturas previstas.
+- Cartão: arrastar para o lado (ou o botão) vira e mostra o melhor dia de compra.
+- Análise: pinça no gráfico muda entre ano, mês e semana; a rosca gira ou responde ao toque na fatia.
+- Meta: arrastar a moeda até o anel guarda o valor, como o botão Guardar.
+- Segurar uma transação abre a prévia; tocar abre o detalhe.
 - "Pergunte ao Kaixa" responde por regras no servidor (`apps/api/src/domain/ask.ts`): nenhum dado sai do app.

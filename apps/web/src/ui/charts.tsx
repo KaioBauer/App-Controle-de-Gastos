@@ -1,8 +1,9 @@
 import { formatBRL } from '@financas/shared';
 import { ChevronRight } from 'lucide-react';
-import { useState, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { catVars } from '../lib/category-color';
+import { haptic } from '../lib/haptics';
 import { usePrivacy } from '../lib/privacy';
 
 const BAR_MAX_PX = 112;
@@ -91,7 +92,7 @@ export function Ring({ pct, color, size = 60, label }: { pct: number; color: str
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={color}
+          stroke={pct > 0 ? color : 'none'}
           strokeWidth="6"
           strokeLinecap="round"
           strokeDasharray={`${(Math.min(100, pct) / 100) * len} 400`}
@@ -152,7 +153,8 @@ const R = 52;
 const C = 2 * Math.PI * R;
 
 /**
- * Rosca por categoria: 4 maiores + "Outras". Cada categoria da legenda pode abrir as transações
+ * Rosca por categoria: 4 maiores + "Outras". Girar com o dedo (ou tocar numa fatia) leva a fatia
+ * até a marca do topo e mostra o valor dela no meio; tocar no meio volta ao total. Cada categoria da legenda pode abrir as transações
  * dela (`linkFor`) ou filtrar algo na própria tela (`onSelect`, com `selected` destacado).
  */
 export function Donut<T extends { name: string; icon: string; cents: number }>({
@@ -184,14 +186,93 @@ export function Donut<T extends { name: string; icon: string; cents: number }>({
     cum += (s.cents / total) * C;
     return seg;
   });
+  const [rot, setRot] = useState(0);
+  const [active, setActive] = useState<number | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const spin = useRef<{ last: number; t: number; v: number; moved: number; rot: number } | null>(null);
+  // Onde cada fatia começa e termina, em graus a partir do topo
+  let acc = 0;
+  const arcs = slices.map((s) => {
+    const from = acc;
+    acc += (s.cents / total) * 360;
+    return { from, to: acc };
+  });
+  const mod = (n: number) => ((n % 360) + 360) % 360;
+  const sliceAt = (deg: number) => {
+    const i = arcs.findIndex((a) => mod(deg) >= a.from && mod(deg) < a.to);
+    return i < 0 ? arcs.length - 1 : i;
+  };
+  /** Gira pelo caminho mais curto até o meio da fatia ficar no topo */
+  const settle = (i: number, from: number) => {
+    const target = -(arcs[i]!.from + arcs[i]!.to) / 2;
+    const diff = mod(target - from + 180) - 180;
+    setRot(from + diff);
+    setActive(i);
+  };
+  const polar = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left - box.width / 2;
+    const y = e.clientY - box.top - box.height / 2;
+    return { deg: (Math.atan2(x, -y) * 180) / Math.PI, r: (Math.hypot(x, y) / box.width) * 148 };
+  };
+  const onDown = (e: PointerEvent<HTMLElement>) => {
+    if (slices.length < 2) return;
+    spin.current = { last: polar(e).deg, t: e.timeStamp, v: 0, moved: 0, rot };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onTurn = (e: PointerEvent<HTMLElement>) => {
+    const s = spin.current;
+    if (!s) return;
+    const { deg } = polar(e);
+    const d = mod(deg - s.last + 180) - 180;
+    s.v = d / Math.max(1, e.timeStamp - s.t);
+    s.last = deg;
+    s.t = e.timeStamp;
+    s.moved += Math.abs(d);
+    s.rot += d;
+    if (s.moved < 4) return;
+    setSpinning(true);
+    setRot(s.rot);
+    const i = sliceAt(-s.rot);
+    if (i !== active) haptic('selection');
+    setActive(i);
+  };
+  const onRelease = (e: PointerEvent<HTMLElement>) => {
+    const s = spin.current;
+    spin.current = null;
+    setSpinning(false);
+    if (!s) return;
+    if (s.moved >= 4) {
+      // Solta com embalo: o giro continua um pouco e para na fatia mais próxima
+      const glide = e.timeStamp - s.t < 60 ? Math.max(-160, Math.min(160, s.v * 180)) : 0;
+      return settle(sliceAt(-(s.rot + glide)), s.rot);
+    }
+    const { deg, r } = polar(e);
+    if (r < 40) {
+      setActive(null);
+      setRot((x) => Math.round(x / 360) * 360);
+    } else {
+      haptic('selection');
+      settle(sliceAt(deg - rot), rot);
+    }
+  };
+  const focus = active === null ? null : slices[active];
+
   const pct = (cents: number) => Math.round((cents / total) * 100);
   const aria = `Gastos por categoria: ${slices.map((s) => `${s.name} ${pct(s.cents)}%`).join(', ')}`;
 
   return (
     <div className="row" style={{ gap: 20 }}>
-      <div style={{ position: 'relative', width: 148, height: 148, flexShrink: 0 }}>
+      <div
+        style={{ position: 'relative', width: 148, height: 148, flexShrink: 0, touchAction: 'none', cursor: 'grab', userSelect: 'none', WebkitUserSelect: 'none' }}
+        onPointerDown={onDown}
+        onPointerMove={onTurn}
+        onPointerUp={onRelease}
+        onPointerCancel={onRelease}
+      >
+        <span className="donut-mark" aria-hidden="true" data-on={active !== null} />
         <svg width="148" height="148" viewBox="0 0 148 148" role="img" aria-label={aria}>
-          <g transform="rotate(-90 74 74)">
+          <g style={{ transform: `rotate(${rot - 90}deg)`, transformOrigin: '74px 74px', transition: spinning ? 'none' : 'transform 0.595s cubic-bezier(0.2, 0.9, 0.3, 1.15)' }}>
             <circle cx="74" cy="74" r={R} fill="none" stroke="var(--s3)" strokeWidth="16" />
             {segs.map((s, i) => (
               <circle
@@ -202,20 +283,21 @@ export function Donut<T extends { name: string; icon: string; cents: number }>({
                 r={R}
                 fill="none"
                 stroke={slices[i]!.item ? 'var(--cat)' : 'var(--ink-4)'}
-                strokeWidth="16"
+                strokeWidth={active === i ? 21 : 16}
+                opacity={active === null || active === i ? 1 : 0.4}
                 strokeDasharray={s.dash}
                 strokeDashoffset={s.off}
-                style={{ ...catVars(slices[i]!.item?.icon), animationDelay: `${i * 80}ms` }}
+                style={{ ...catVars(slices[i]!.item?.icon), animationDelay: `${i * 80}ms`, transition: 'stroke-width .27s var(--ease), opacity .2s' }}
               />
             ))}
           </g>
         </svg>
         <div className="stack" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-          <span className="muted" style={{ fontSize: 12 }}>
-            {label}
+          <span className="muted" aria-live="polite" style={{ fontSize: 12, maxWidth: 84, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {focus?.name ?? label}
           </span>
           <span className="num" style={{ fontSize: 16, fontWeight: 600 }}>
-            {hidden ? 'R$ ••••' : formatBRL(total).replace(/,\d\d$/, '')}
+            {hidden ? 'R$ ••••' : formatBRL(focus?.cents ?? total).replace(/,\d\d$/, '')}
           </span>
         </div>
       </div>

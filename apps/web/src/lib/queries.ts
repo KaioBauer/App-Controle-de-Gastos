@@ -2,6 +2,7 @@ import type {
   AccountDTO,
   AnalysisDTO,
   AskDTO,
+  BalanceDaysDTO,
   BillsDTO,
   BudgetsDTO,
   BudgetSuggestionDTO,
@@ -150,6 +151,9 @@ export const useMonth = (month: string | null) =>
     placeholderData: keepPreviousData,
   });
 
+export const useBalanceDays = (enabled: boolean) =>
+  useQuery({ queryKey: ['balance-days'], queryFn: () => api<BalanceDaysDTO>('/balance/days'), enabled });
+
 export const useForecast = () => useQuery({ queryKey: ['forecast'], queryFn: () => api<ForecastDTO>('/forecast') });
 
 export const useCalendar = (month: string) =>
@@ -239,7 +243,7 @@ function useInvalidateFinance() {
   return () => {
     void Promise.all([
       ...['summary', 'analysis', 'budgets', 'transactions', 'cards', 'bill', 'bills', 'similar', 'rules', 'badge', 'reports', 'compare',
-        'month', 'forecast', 'calendar', 'subscriptions', 'review-groups', 'budget-suggestions', 'week'].map((key) =>
+        'month', 'balance-days', 'forecast', 'calendar', 'subscriptions', 'review-groups', 'budget-suggestions', 'week'].map((key) =>
         qc.invalidateQueries({ queryKey: [key] }),
       ),
       refreshBadge(),

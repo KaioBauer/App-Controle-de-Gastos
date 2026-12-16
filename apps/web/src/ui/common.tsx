@@ -7,7 +7,8 @@ import { Money } from '../lib/privacy';
 import { cleanName } from '../lib/names';
 import { useConnections } from '../lib/queries';
 import { CategoryTile } from './icons';
-import { useOpenTransaction } from './TransactionSheet';
+import { haptic } from '../lib/haptics';
+import { useOpenTransaction, usePeekTransaction } from './TransactionSheet';
 
 /** Quando o título grande sai da tela, ele continua numa barra fina no topo. */
 export function CompactTitle({ title }: { title: string }) {
@@ -104,8 +105,19 @@ export function relativeDay(localDate: string, iso: string, today: string, yeste
   return dayMonth.format(new Date(`${localDate}T00:00:00Z`)).replace('.', '');
 }
 
+const PEEK_MS = 450;
+
+/** Linha de transação: tocar abre o detalhe, segurar mostra uma prévia. */
 export function TxRow({ tx, meta, isNew, delay }: { tx: TransactionDTO; meta: string; isNew?: boolean; delay?: number }) {
   const open = useOpenTransaction();
+  const peek = usePeekTransaction();
+  const press = useRef<{ x: number; y: number; timer: number } | null>(null);
+  const held = useRef(false);
+  const cancel = () => {
+    window.clearTimeout(press.current?.timer);
+    press.current = null;
+  };
+  useEffect(() => cancel, []);
   const income = tx.amountCents > 0 && !tx.isTransfer;
   const name = cleanName(tx.description);
   return (
@@ -114,7 +126,34 @@ export function TxRow({ tx, meta, isNew, delay }: { tx: TransactionDTO; meta: st
       className={`item ${isNew ? 'newrow' : 'fu'}`}
       data-ignored={tx.ignored || undefined}
       style={{ animationDelay: `${isNew ? 0 : (delay ?? 0)}ms` }}
-      onClick={() => open?.(tx)}
+      onPointerDown={(e) => {
+        held.current = false;
+        if (e.button !== 0) return;
+        const timer = window.setTimeout(() => {
+          press.current = null;
+          held.current = true;
+          haptic('medium');
+          peek?.(tx);
+        }, PEEK_MS);
+        press.current = { x: e.clientX, y: e.clientY, timer };
+      }}
+      onPointerMove={(e) => {
+        // Andou: é rolagem ou deslize da linha
+        if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 8) cancel();
+      }}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onPointerLeave={cancel}
+      onContextMenu={(e) => {
+        if (press.current || held.current) e.preventDefault();
+      }}
+      onClick={() => {
+        if (held.current) {
+          held.current = false;
+          return;
+        }
+        open?.(tx);
+      }}
       aria-label={`${name}${tx.reviewed ? '' : ', não revisada'}`}
     >
       <CategoryTile icon={tx.category?.icon ?? (income ? 'income' : undefined)}>

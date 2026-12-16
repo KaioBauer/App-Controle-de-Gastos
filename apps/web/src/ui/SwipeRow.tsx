@@ -65,6 +65,11 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
   const onMove = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
+    // A prévia abriu com o dedo ainda na tela: a linha de baixo não acompanha mais
+    if (document.querySelector('.peek')) {
+      drag.current = null;
+      return;
+    }
     const dx = e.clientX - d.x;
     if (!d.on) {
       if (Math.abs(dx) < 8) return;

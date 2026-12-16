@@ -3,6 +3,7 @@ import { catVars } from '../lib/category-color';
 import { formatAmount, formatBRL, toCents } from '@financas/shared';
 import { Check, ChevronRight, EyeOff, Split } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Money } from '../lib/privacy';
 import {
   useCategories,
@@ -24,10 +25,17 @@ const OpenTxContext = createContext<((tx: TransactionDTO, options?: { split?: bo
 /** Abre os detalhes de uma transação de qualquer tela. */
 export const useOpenTransaction = () => useContext(OpenTxContext);
 
+const PeekTxContext = createContext<((tx: TransactionDTO) => void) | null>(null);
+
+/** Mostra a prévia de uma transação (segurar a linha). */
+export const usePeekTransaction = () => useContext(PeekTxContext);
+
 export function TransactionSheetProvider({ children }: { children: ReactNode }) {
   const sheet = useSheet();
   const [tx, setTx] = useState<TransactionDTO | null>(null);
   const [split, setSplit] = useState(false);
+  const [peek, setPeek] = useState<TransactionDTO | null>(null);
+  const closePeek = useCallback(() => setPeek(null), []);
   const open = useCallback(
     (t: TransactionDTO, options?: { split?: boolean }) => {
       setTx(t);
@@ -38,11 +46,95 @@ export function TransactionSheetProvider({ children }: { children: ReactNode }) 
   );
   return (
     <OpenTxContext.Provider value={open}>
-      {children}
+      <PeekTxContext.Provider value={setPeek}>{children}</PeekTxContext.Provider>
+      {peek && <Peek tx={peek} onClose={closePeek} onOpen={open} />}
       <Sheet state={sheet.state} onClose={sheet.close} title="Transação">
         {tx && <TransactionDetails key={tx.id} tx={tx} startSplit={split} onClose={sheet.close} onChange={setTx} />}
       </Sheet>
     </OpenTxContext.Provider>
+  );
+}
+
+/** Prévia flutuante: o essencial da transação e os atalhos, sem sair da lista. */
+function Peek({ tx, onClose, onOpen }: { tx: TransactionDTO; onClose: () => void; onOpen: (tx: TransactionDTO) => void }) {
+  const update = useUpdateTransaction();
+  const toast = useToast();
+  const card = useRef<HTMLDivElement>(null);
+  // O dedo que segurou ainda vai soltar: esse primeiro toque não pode fechar nem escolher nada
+  const ready = useRef(false);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    card.current?.focus();
+    const release = () => setTimeout(() => (ready.current = true), 80);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('touchend', release);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('touchend', release);
+      document.removeEventListener('keydown', onKey);
+      previous?.focus?.({ preventScroll: true });
+    };
+  }, [onClose]);
+
+  const save = (body: { ignored?: boolean; reviewed?: boolean }, message: string) => {
+    onClose();
+    update.mutate({ id: tx.id, ...body }, { onSuccess: () => toast(message), onError: (e) => toast(`Não salvou: ${e.message}`) });
+  };
+  const income = tx.amountCents > 0 && !tx.isTransfer;
+  return createPortal(
+    <div
+      className="peek"
+      onClickCapture={(e) => {
+        if (!ready.current) e.stopPropagation();
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="peek-card" role="dialog" aria-modal="true" aria-label={`Prévia de ${cleanName(tx.description)}`} ref={card} tabIndex={-1}>
+        <div className="stack" style={{ alignItems: 'center', gap: 10, padding: '24px 20px', textAlign: 'center' }}>
+          <span className="tile cat" style={{ ...catVars(tx.category?.icon), width: 56, height: 56, borderRadius: 20 }}>
+            <CategoryIcon icon={tx.category?.icon} size={26} />
+          </span>
+          <span style={{ fontSize: 18, fontWeight: 600, overflowWrap: 'anywhere' }}>{cleanName(tx.description)}</span>
+          <Money cents={tx.amountCents} sign="auto" style={{ fontSize: 36, fontWeight: 600, lineHeight: 1, color: income ? 'var(--positive)' : undefined }} />
+          <span className="small muted">
+            {tx.category?.name ?? 'Sem categoria'} · {tx.accountName}
+          </span>
+          <span className="small muted">
+            {fullDate.format(new Date(`${tx.localDate}T00:00:00Z`))}
+            {tx.installment ? ` · parcela ${tx.installment.number}/${tx.installment.total}` : ''}
+          </span>
+          {tx.notes && <span className="small" style={{ overflowWrap: 'anywhere' }}>{tx.notes}</span>}
+        </div>
+        <div className="list" style={{ borderRadius: 0, borderTop: '1px solid var(--line)', boxShadow: 'none' }}>
+          <button
+            type="button"
+            className="item"
+            onClick={() => {
+              onClose();
+              onOpen(tx);
+            }}
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+            <span className="item-title">Abrir detalhes</span>
+          </button>
+          {!tx.reviewed && (
+            <button type="button" className="item" onClick={() => save({ reviewed: true }, 'Marcada como revisada')}>
+              <Check size={18} aria-hidden="true" />
+              <span className="item-title">Marcar como revisada</span>
+            </button>
+          )}
+          <button type="button" className="item" onClick={() => save({ ignored: !tx.ignored }, tx.ignored ? 'De volta aos totais' : 'Fora dos totais')}>
+            <EyeOff size={18} aria-hidden="true" />
+            <span className="item-title">{tx.ignored ? 'Contar nos totais' : 'Ignorar nos totais'}</span>
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

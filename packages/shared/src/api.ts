@@ -272,6 +272,12 @@ export interface MonthDTO {
   spentCents: number;
 }
 
+export interface BalanceDaysDTO {
+  today: string;
+  /** Do mais antigo ao mais distante; depois de hoje é o saldo menos contas e faturas previstas */
+  days: { date: string; balanceCents: number }[];
+}
+
 export interface ForecastDTO {
   /** Próximo vencimento de fatura (ou de conta, sem cartão) e tudo que vence até lá */
   next: { name: string; dueDate: string; days: number; totalCents: number; balanceCents: number; missingCents: number } | null;

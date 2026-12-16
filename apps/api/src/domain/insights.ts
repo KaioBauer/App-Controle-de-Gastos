@@ -62,6 +62,35 @@ export function expectedBetween(input: ExpectedInput, from: string, to: string):
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 
+/**
+ * Saldo ao fim de cada dia, de `from` até `to`. O passado é refeito do saldo atual para trás;
+ * o futuro só desconta o que já se sabe que vence (não adivinha entradas nem gastos do dia a dia).
+ */
+export function dailyBalances(
+  currentCents: number,
+  accountTxs: { amountCents: number; localDate: string }[],
+  dues: { date: string; amountCents: number | null }[],
+  from: string,
+  today: string,
+  to: string,
+): { date: string; balanceCents: number }[] {
+  const moved = new Map<string, number>();
+  for (const t of accountTxs) moved.set(t.localDate, (moved.get(t.localDate) ?? 0) + t.amountCents);
+  const past: { date: string; balanceCents: number }[] = [];
+  let balance = currentCents;
+  for (let d = today; d >= from; d = addDays(d, -1)) {
+    past.push({ date: d, balanceCents: balance });
+    balance -= moved.get(d) ?? 0;
+  }
+  const future: { date: string; balanceCents: number }[] = [];
+  for (let d = addDays(today, 1); d <= to; d = addDays(d, 1)) {
+    // O que vence hoje e ainda não saiu entra já no primeiro dia
+    const due = dues.filter((x) => x.date >= today && x.date <= d).reduce((s, x) => s + (x.amountCents ?? 0), 0);
+    future.push({ date: d, balanceCents: currentCents - due });
+  }
+  return [...past.reverse(), ...future];
+}
+
 /** Aumento que vale avisar: mais de 5% e mais de R$ 1 (câmbio faz centavos variarem todo mês). */
 export function priceIncrease(previousCents: number, currentCents: number): number {
   const diff = currentCents - previousCents;

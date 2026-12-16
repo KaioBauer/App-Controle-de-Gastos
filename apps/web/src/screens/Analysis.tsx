@@ -2,6 +2,8 @@ import type { Period } from '@financas/shared';
 import { ChevronRight, Sparkles, Target } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { haptic } from '../lib/haptics';
+import { usePinch } from '../lib/pinch';
 import { Money } from '../lib/privacy';
 import { useAnalysis } from '../lib/queries';
 import { Bars, Donut } from '../ui/charts';
@@ -31,6 +33,15 @@ export function Analysis() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Pinça no gráfico: abrir os dedos aproxima (ano → mês → semana), fechar afasta
+  const chart = useRef<HTMLElement>(null);
+  usePinch(chart, (dir) => {
+    const next = Math.max(0, Math.min(PERIODS.length - 1, index - dir));
+    if (next === index) return;
+    haptic('medium');
+    setIndex(next);
+  });
 
   const delta = data?.deltaPct;
   return (
@@ -68,7 +79,7 @@ export function Analysis() {
 
       {error && !data && <p className="muted">Não foi possível carregar. {error.message}</p>}
 
-      <section className="card-lg stack fu" style={{ animationDelay: '180ms', gap: 16 }} aria-label="Gasto por período">
+      <section ref={chart} className="card-lg stack fu" style={{ animationDelay: '180ms', gap: 16, touchAction: 'pan-y' }} aria-label="Gasto por período">
         {data && (
           <Bars
             key={period}

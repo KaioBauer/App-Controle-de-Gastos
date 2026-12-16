@@ -1,21 +1,28 @@
 import type { AnalysisDTO, SummaryDTO } from '@financas/shared';
-import { addMonths, daysInMonth, monthName } from '@financas/shared';
+import { addDays, addMonths, daysInMonth, monthName } from '@financas/shared';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { haptic } from '../lib/haptics';
 import { Money, useCountUp, usePrivacy } from '../lib/privacy';
-import { useMonth } from '../lib/queries';
+import { useBalanceDays, useMonth } from '../lib/queries';
 import { DeltaTag } from './common';
 
 const MONTHS = 6;
 const SWIPE = 72;
 const FLING = 0.4;
+const HOLD_MS = 200;
+const DAY_PX = 22;
+const DAYS_BACK = 90;
+const DAYS_AHEAD = 30;
+const dayMonth = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const fmtDay = (ymd: string) => dayMonth.format(new Date(`${ymd}T12:00:00Z`)).replace('.', '').replace(' de ', ' ');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * Saldo e fechamento do mês. Arrastar para os lados (ou as setas) volta até 6 meses; tocar no
- * valor esconde os números.
+ * valor esconde os números. Segurar e arrastar viaja pelos dias: o saldo de até 90 dias atrás e o
+ * previsto para os próximos 30 (tocar no nome do mês abre a mesma régua).
  */
 export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | undefined; analysis: AnalysisDTO | undefined; today: string }) {
   const { hidden, toggle } = usePrivacy();
@@ -23,7 +30,20 @@ export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | unde
   const month = addMonths(today.slice(0, 7), -back);
   const past = useMonth(back ? month : null).data;
   const card = useRef<HTMLElement>(null);
-  const start = useRef<{ x: number; y: number; t: number; on: boolean } | null>(null);
+  const start = useRef<{ x: number; y: number; t: number; on: boolean; timer: number; base: number | null } | null>(null);
+
+  // Dia visitado, em relação a hoje; null fora da viagem
+  const [day, setDay] = useState<number | null>(null);
+  const [wanted, setWanted] = useState(false);
+  const days = useBalanceDays(wanted).data;
+  const visited = day === null ? null : addDays(today, day);
+  const onDay = visited ? days?.days.find((d) => d.date === visited) : undefined;
+  const travel = (n: number) => {
+    const next = Math.max(-DAYS_BACK, Math.min(DAYS_AHEAD, n));
+    if (next !== day) haptic('selection');
+    setDay(next);
+  };
+  useEffect(() => () => window.clearTimeout(start.current?.timer), []);
 
   const shown = back
     ? past?.month === month
@@ -50,8 +70,15 @@ export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | unde
     const s = start.current;
     if (!s) return;
     const dx = e.clientX - s.x;
+    if (s.base !== null) return travel(s.base + Math.round(dx / DAY_PX));
     if (!s.on) {
-      if (Math.abs(dx) < 10) return;
+      if (Math.hypot(dx, e.clientY - s.y) < 10) return;
+      window.clearTimeout(s.timer);
+      // Com a régua aberta, só ela e o segurar mudam o dia
+      if (day !== null) {
+        start.current = null;
+        return;
+      }
       if (Math.abs(e.clientY - s.y) > Math.abs(dx)) {
         start.current = null;
         return;
@@ -66,7 +93,8 @@ export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | unde
   const onUp = (e: PointerEvent) => {
     const s = start.current;
     start.current = null;
-    if (!s?.on) return;
+    window.clearTimeout(s?.timer);
+    if (!s || (!s.on && s.base === null)) return;
     drag(0, true);
     const el = card.current;
     const stop = (ev: Event) => {
@@ -75,7 +103,7 @@ export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | unde
     };
     el?.addEventListener('click', stop, { capture: true, once: true });
     setTimeout(() => el?.removeEventListener('click', stop, { capture: true }), 60);
-    if (e.type === 'pointercancel') return;
+    if (e.type === 'pointercancel' || s.base !== null) return;
     const dx = e.clientX - s.x;
     const v = dx / Math.max(1, e.timeStamp - s.t);
     if (dx > SWIPE || (v > FLING && dx > 24)) go(1);
@@ -86,10 +114,22 @@ export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | unde
     <section
       ref={card}
       className="hero fu"
-      style={{ animationDelay: '80ms', touchAction: 'pan-y' }}
+      style={{ animationDelay: '80ms', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
       aria-label="Saldo"
       onPointerDown={(e) => {
-        start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false };
+        if (e.button !== 0 || (e.target as HTMLElement).closest('input, .month-arrow')) return;
+        const el = e.currentTarget;
+        const id = e.pointerId;
+        const timer = window.setTimeout(() => {
+          if (!start.current) return;
+          haptic('light');
+          setWanted(true);
+          setBack(0);
+          start.current.base = day ?? 0;
+          setDay(day ?? 0);
+          el.setPointerCapture(id);
+        }, HOLD_MS);
+        start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false, timer, base: null };
       }}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -97,27 +137,60 @@ export function BalanceCard({ data, analysis, today }: { data: SummaryDTO | unde
     >
       <div className="stack" style={{ gap: 12 }}>
         <div className="between">
-          <span className="small muted">{back ? `Fim de ${monthName(month)}` : 'Saldo disponível'}</span>
+          <span className="small muted">{visited && day !== 0 ? `${day! > 0 ? 'Previsto para' : 'Saldo em'} ${fmtDay(visited)}` : back ? `Fim de ${monthName(month)}` : 'Saldo disponível'}</span>
           <span className="row" style={{ margin: '-8px -10px -8px 0' }}>
-            <button type="button" className="month-arrow" onClick={() => go(1)} disabled={back === MONTHS - 1} aria-label="Mês anterior">
+            <button type="button" className="month-arrow" onClick={() => go(1)} disabled={back === MONTHS - 1 || day !== null} aria-label="Mês anterior">
               <ChevronLeft size={18} aria-hidden="true" />
             </button>
-            <span className="tag" aria-live="polite">
-              {cap(monthName(month))}
-            </span>
-            <button type="button" className="month-arrow" onClick={() => go(-1)} disabled={back === 0} aria-label="Próximo mês">
+            <button
+              type="button"
+              className="tag"
+              aria-live="polite"
+              aria-expanded={day !== null}
+              title="Ver o saldo de outro dia"
+              style={{ minHeight: 28 }}
+              onClick={() => {
+                setWanted(true);
+                setBack(0);
+                setDay(day === null ? 0 : null);
+              }}
+            >
+              {cap(monthName(visited ? visited.slice(0, 7) : month))}
+            </button>
+            <button type="button" className="month-arrow" onClick={() => go(-1)} disabled={back === 0 || day !== null} aria-label="Próximo mês">
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           </span>
         </div>
         {data || back ? (
           <button type="button" onClick={toggle} aria-label={hidden ? 'Mostrar valores' : 'Ocultar valores'} style={{ textAlign: 'left', fontSize: 44, fontWeight: 600, lineHeight: 1, opacity: shown ? 1 : 0.4, transition: 'opacity .2s' }}>
-            <Money cents={balance} sign="negative" splitSymbol />
+            <Money cents={day === null ? balance : (onDay?.balanceCents ?? balance)} sign="negative" splitSymbol />
           </button>
         ) : (
           <div className="skel" style={{ height: 44, width: '60%' }} />
         )}
-        <span className="row" style={{ gap: 5 }} aria-hidden="true">
+        {day !== null && (
+          <div className="stack fu" style={{ gap: 8 }}>
+            <input
+              type="range"
+              className="split-range"
+              min={-DAYS_BACK}
+              max={DAYS_AHEAD}
+              value={day}
+              onChange={(e) => travel(Number(e.target.value))}
+              aria-label="Dia"
+              aria-valuetext={visited ? fmtDay(visited) : undefined}
+              style={{ '--p': `${((day + DAYS_BACK) / (DAYS_BACK + DAYS_AHEAD)) * 100}%`, '--cat': day > 0 ? 'var(--due)' : 'var(--ink-2)' } as CSSProperties}
+            />
+            <div className="between small muted">
+              <span>{day > 0 ? 'Menos contas e faturas até lá' : `${fmtDay(addDays(today, -DAYS_BACK))} a ${fmtDay(addDays(today, DAYS_AHEAD))}`}</span>
+              <button type="button" className="link" style={{ padding: '4px 0', color: 'var(--ink)' }} onClick={() => setDay(null)}>
+                Voltar para hoje
+              </button>
+            </div>
+          </div>
+        )}
+        <span className="row" style={{ gap: 5, display: day === null ? undefined : 'none' }} aria-hidden="true">
           {Array.from({ length: MONTHS }, (_, i) => (
             <span key={i} style={{ width: MONTHS - 1 - i === back ? 14 : 5, height: 5, borderRadius: 3, background: MONTHS - 1 - i === back ? 'var(--ink)' : 'var(--s3)', transition: 'width .27s var(--ease), background .2s' }} />
           ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePeriod, parseQuestion } from './ask';
-import { averageOf, expectedBetween, priceIncrease, projectMonth, reviewConfidence, suggestLimit, summaryWeek } from './insights';
+import { averageOf, dailyBalances, expectedBetween, priceIncrease, projectMonth, reviewConfidence, suggestLimit, summaryWeek } from './insights';
 import { applySplit, sumSpending, type FlowTx } from './spending';
 
 const tx = (p: Partial<FlowTx>): FlowTx => ({ amountCents: -10_000, localDate: '2026-12-10', categoryId: 'a', categoryKind: 'EXPENSE', isTransfer: false, ...p });
@@ -19,6 +19,33 @@ describe('applySplit', () => {
     expect(applySplit(tx({ amountCents: 10_000 }), 'b', 2_500)).toHaveLength(1);
     expect(applySplit(tx({ isTransfer: true }), 'b', 2_500)).toHaveLength(1);
     expect(applySplit(tx({}), null, 2_500)).toHaveLength(1);
+  });
+});
+
+describe('dailyBalances', () => {
+  it('volta do saldo de hoje e desconta o que vence', () => {
+    const days = dailyBalances(
+      10_000,
+      [
+        { amountCents: -3_000, localDate: '2026-12-15' },
+        { amountCents: 5_000, localDate: '2026-12-14' },
+      ],
+      [
+        { date: '2026-12-15', amountCents: 1_000 },
+        { date: '2026-12-17', amountCents: 2_500 },
+        { date: '2026-12-17', amountCents: null },
+      ],
+      '2026-12-13',
+      '2026-12-15',
+      '2026-12-17',
+    );
+    expect(days).toEqual([
+      { date: '2026-12-13', balanceCents: 8_000 },
+      { date: '2026-12-14', balanceCents: 13_000 },
+      { date: '2026-12-15', balanceCents: 10_000 },
+      { date: '2026-12-16', balanceCents: 9_000 },
+      { date: '2026-12-17', balanceCents: 6_500 },
+    ]);
   });
 });
 

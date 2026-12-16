@@ -1,4 +1,4 @@
-import { addDays, formatAmount, formatBRL, localDate } from '@financas/shared';
+import { addDays, formatBRL, localDate } from '@financas/shared';
 import { CalendarDays, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { catVars } from '../lib/category-color';
@@ -6,7 +6,7 @@ import { haptic } from '../lib/haptics';
 import { useCategories, useCreateTransaction } from '../lib/queries';
 import { NewCategoryChip } from './CategoryForm';
 import { CategoryIcon } from './icons';
-import { Keypad, useCentsInput } from './Keypad';
+import { AmountDisplay, Keypad, useCentsInput, useShake } from './Keypad';
 import { Sheet } from './Sheet';
 import { SlideConfirm } from './SlideConfirm';
 import { useToast } from './Toast';
@@ -34,6 +34,7 @@ export function NewExpenseSheet({ state, onClose, onSaved, initialKind = 'expens
   const [description, setDescription] = useState('');
   const create = useCreateTransaction();
   const toast = useToast();
+  const amount = useShake<HTMLSpanElement>();
 
   // Cada abertura começa do zero
   useEffect(() => {
@@ -55,7 +56,8 @@ export function NewExpenseSheet({ state, onClose, onSaved, initialKind = 'expens
   const dayLabel = day === today ? `Hoje, ${short}` : day === addDays(today, -1) ? `Ontem, ${short}` : short;
 
   const save = () => {
-    if (!cents || !selected) return;
+    if (!cents) return amount.shake();
+    if (!selected) return;
     create.mutate(
       { amountCents: cents, categoryId: selected.id, kind, localDate: day, description: description.trim() || undefined },
       {
@@ -89,10 +91,8 @@ export function NewExpenseSheet({ state, onClose, onSaved, initialKind = 'expens
         ))}
       </div>
       <div className="stack" style={{ alignItems: 'center', gap: 6, padding: '8px 0' }}>
-        <span className="num" style={{ fontSize: 44, fontWeight: 600, lineHeight: 1, color: !cents ? 'var(--ink-4)' : kind === 'income' ? 'var(--positive)' : 'var(--ink)', transition: 'color .2s ease' }} aria-live="polite">
-          <span style={{ fontSize: 24, marginRight: 6, color: 'var(--ink-3)' }}>R$</span>
-          {formatAmount(cents)}
-          <span className="caret" aria-hidden="true" />
+        <span ref={amount.ref}>
+          <AmountDisplay cents={cents} caret style={kind === 'income' && cents ? { color: 'var(--positive)' } : undefined} />
         </span>
         {/* O seletor de data do sistema fica por cima do chip, invisível */}
         <label className="chip row" style={{ gap: 6, position: 'relative', marginTop: 8 }}>
@@ -148,7 +148,7 @@ export function NewExpenseSheet({ state, onClose, onSaved, initialKind = 'expens
           onConfirm={save}
         />
       ) : (
-        <button type="button" className="btn" onClick={save} disabled={!cents || !selected || create.isPending}>
+        <button type="button" className="btn" onClick={save} disabled={!selected || create.isPending}>
           {create.isPending ? 'Salvando…' : kind === 'expense' ? 'Adicionar gasto' : 'Adicionar entrada'}
         </button>
       )}

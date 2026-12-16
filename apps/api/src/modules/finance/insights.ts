@@ -1,5 +1,6 @@
 import type {
   AskDTO,
+  BalanceDaysDTO,
   BudgetSuggestionDTO,
   CalendarDTO,
   ForecastDTO,
@@ -14,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { parseQuestion } from '../../domain/ask';
 import { detectRecurring } from '../../domain/cards';
-import { averageOf, expectedBetween, priceIncrease, projectMonth, reviewConfidence, suggestLimit, summaryWeek } from '../../domain/insights';
+import { averageOf, dailyBalances, expectedBetween, priceIncrease, projectMonth, reviewConfidence, suggestLimit, summaryWeek } from '../../domain/insights';
 import { normalizeDescription } from '../../domain/pluggy-mapping';
 import { balanceHistory, monthEnd, monthsBack } from '../../domain/reports';
 import { incomeOf, spendingByCategory, spendingOf, sumSpending, type FlowTx } from '../../domain/spending';
@@ -108,6 +109,24 @@ export async function insightRoutes(app: FastifyInstance) {
       today,
     );
     return { month, balanceCents: past!.balanceCents, incomeCents: sumIncome(txs), spentCents: sumSpending(txs) };
+  });
+
+  // Viagem no tempo do card de saldo: 90 dias para trás e 30 para a frente
+  app.get('/balance/days', async (): Promise<BalanceDaysDTO> => {
+    const today = todayStr();
+    const from = addDays(today, -90);
+    const to = addDays(today, 30);
+    const [balance, txs, expected] = await Promise.all([
+      balanceCents(),
+      prisma.transaction.findMany({
+        where: { deletedAt: null, localDate: { gte: from, lte: today }, account: { type: { in: ['BANK', 'CASH'] } } },
+        select: { amountCents: true, localDate: true },
+      }),
+      loadExpected(today),
+    ]);
+    // Assinaturas ficam de fora: quase sempre são do cartão e já saem dentro da fatura
+    const dues = expectedBetween(expected, today, to).filter((e) => e.kind !== 'subscription');
+    return { today, days: dailyBalances(balance, txs.map((t) => ({ amountCents: Number(t.amountCents), localDate: t.localDate })), dues, from, today, to) };
   });
 
   app.get('/forecast', async (): Promise<ForecastDTO> => {

@@ -1,7 +1,7 @@
 import type { CardDTO } from '@financas/shared';
-import { addDays, localDate } from '@financas/shared';
-import { ChevronRight, CreditCard, Landmark, X } from 'lucide-react';
-import { useRef, useState, type PointerEvent } from 'react';
+import { addDays, addMonthsYmd, localDate } from '@financas/shared';
+import { ChevronRight, CreditCard, Landmark, RotateCw, X } from 'lucide-react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { haptic } from '../lib/haptics';
 import { cleanName } from '../lib/names';
@@ -131,6 +131,8 @@ function StackHandle({ onStack }: { onStack: () => void }) {
       aria-label="Ver todos os cartões e contas"
       onClick={() => !dragged.current && onStack()}
       onPointerDown={(e) => {
+        // Puxar para baixo não vira o cartão
+        e.stopPropagation();
         dragged.current = false;
         start.current = { y: e.clientY, t: e.timeStamp, card: e.currentTarget.closest('.hero') };
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -158,6 +160,113 @@ function StackHandle({ onStack }: { onStack: () => void }) {
       }}
     >
       <span className="grabber" aria-hidden="true" />
+    </button>
+  );
+}
+
+const FLIP_PX = 90;
+
+/** Cartão com verso: arrastar para o lado vira (ou o botão de virar em cada face). */
+function FlipCard({ front, back }: { front: (flip: () => void) => ReactNode; back: (flip: () => void) => ReactNode }) {
+  const [turns, setTurns] = useState(0);
+  const inner = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const flipped = turns % 2 !== 0;
+
+  const rotate = (deg: number, animate: boolean) => {
+    if (!inner.current) return;
+    inner.current.style.transition = animate ? '' : 'none';
+    inner.current.style.transform = `rotateY(${deg}deg)`;
+  };
+  const flip = (dir: 1 | -1 = 1) => {
+    haptic('medium');
+    rotate((turns + dir) * 180, true);
+    setTurns(turns + dir);
+  };
+  const onUp = (e: PointerEvent) => {
+    const s = start.current;
+    start.current = null;
+    if (!s?.on) return;
+    const el = inner.current;
+    const stop = (ev: Event) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    };
+    el?.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => el?.removeEventListener('click', stop, { capture: true }), 60);
+    const dx = e.clientX - s.x;
+    if (e.type === 'pointerup' && Math.abs(dx) > FLIP_PX) flip(dx > 0 ? 1 : -1);
+    else rotate(turns * 180, true);
+  };
+
+  return (
+    <div
+      className="flip"
+      onPointerDown={(e) => (start.current = { x: e.clientX, y: e.clientY, on: false })}
+      onPointerMove={(e) => {
+        const s = start.current;
+        if (!s) return;
+        const dx = e.clientX - s.x;
+        if (!s.on) {
+          if (Math.abs(dx) < 10) return;
+          if (Math.abs(e.clientY - s.y) > Math.abs(dx)) {
+            start.current = null;
+            return;
+          }
+          s.on = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        rotate(turns * 180 + Math.max(-88, Math.min(88, dx * 0.5)), false);
+      }}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+    >
+      <div className="flip-in" ref={inner} style={{ transform: `rotateY(${turns * 180}deg)` }}>
+        <div className="flip-face" inert={flipped}>
+          {front(() => flip())}
+        </div>
+        <div className="flip-face flip-back" inert={!flipped}>
+          {back(() => flip())}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** O que não cabe na frente: quando comprar e quanto já está comprometido. */
+function CardBack({ card, onFlip }: { card: CardDTO; onFlip: () => void }) {
+  const best = addDays(card.openBill.closeDate, 1);
+  const rows: [string, ReactNode][] = [
+    ['Parcelas a pagar', <Money key="p" cents={card.installmentsRemainingCents} />],
+    ['Despesas fixas por mês', <Money key="r" cents={card.recurringTotalCents} />],
+    ...(card.availableCents != null ? [['Limite disponível', <Money key="a" cents={card.availableCents} />] as [string, ReactNode]] : []),
+  ];
+  return (
+    <section className="hero" style={{ height: '100%', gap: 14 }} aria-label="Verso do cartão">
+      <div className="between" style={{ alignItems: 'flex-start', gap: 12 }}>
+        <span className="stack" style={{ gap: 4 }}>
+          <span className="small muted">Melhor dia de compra</span>
+          <span style={{ fontSize: 24, fontWeight: 600, lineHeight: 1 }}>{fmtDay(best)}</span>
+          {card.openBill.dueDate && <span className="small muted">Só vence por volta de {fmtDay(addMonthsYmd(card.openBill.dueDate, 1))}</span>}
+        </span>
+        <FlipButton onFlip={onFlip} label="Ver a frente do cartão" />
+      </div>
+      <div className="stack" style={{ gap: 8, marginTop: 'auto' }}>
+        {rows.map(([label, value]) => (
+          <span key={label} className="between small">
+            <span className="muted">{label}</span>
+            <span style={{ fontWeight: 600 }}>{value}</span>
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function FlipButton({ onFlip, label }: { onFlip: () => void; label: string }) {
+  return (
+    <button type="button" className="round-btn press" style={{ background: 'var(--fill)', margin: '-8px -8px 0 0' }} onClick={onFlip} aria-label={label}>
+      <RotateCw size={17} strokeWidth={1.9} aria-hidden="true" />
     </button>
   );
 }
@@ -219,13 +328,19 @@ function CardView({ card, onStack }: { card: CardDTO; onStack?: () => void }) {
 
   return (
     <>
+      <FlipCard
+        back={(flip) => <CardBack card={card} onFlip={flip} />}
+        front={(flip) => (
       <section className="hero fu" style={{ animationDelay: '60ms', gap: 28 }} aria-label="Fatura atual">
         <div className="between" style={{ alignItems: 'flex-start', gap: 12 }}>
           <span className="stack" style={{ gap: 2, minWidth: 0 }}>
             <span className="small muted">Crédito</span>
             <span className="item-title">{card.name}</span>
           </span>
-          <span className="tag">Fecha {fmtDay(bill.closeDate)}</span>
+          <span className="row" style={{ gap: 12 }}>
+            <span className="tag">Fecha {fmtDay(bill.closeDate)}</span>
+            <FlipButton onFlip={flip} label="Ver o verso do cartão" />
+          </span>
         </div>
         <div className="between" style={{ alignItems: 'flex-end', gap: 12 }}>
           <button type="button" className="stack press" style={{ textAlign: 'left', gap: 6, minWidth: 0 }} onClick={() => scrollTo('compras-fatura')} aria-label="Ver compras da fatura">
@@ -244,6 +359,8 @@ function CardView({ card, onStack }: { card: CardDTO; onStack?: () => void }) {
         </div>
         {onStack && <StackHandle onStack={onStack} />}
       </section>
+        )}
+      />
 
       {card.limitCents != null && (
         <section className="card stack fu" style={{ animationDelay: '90ms', gap: 10 }} aria-label="Limite">
