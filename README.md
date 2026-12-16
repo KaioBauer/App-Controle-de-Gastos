@@ -65,6 +65,17 @@ tar czf - --exclude=node_modules --exclude=dist --exclude=dev-dist --exclude=.en
 ssh root@2.24.114.161 "cd /opt/kaixa && docker compose -p kaixa -f docker-compose.yml -f deploy/docker-compose.vps.yml up -d --build"
 ```
 
+**Lançar para alguns usuários:** dá para manter as telas anteriores para a maioria e entregar as novas só a quem está em `NEW_UI_USERS` (no `.env` da VPS, ex.: `NEW_UI_USERS=kaio`). A API e o banco são os mesmos para todos.
+
+```bash
+# uma vez, antes do deploy: guarda as telas que estão no ar
+docker tag "$(docker inspect -f '{{.Image}}' kaixa-web)" kaixa-web:classic
+# deploy com as duas versões
+docker compose -p kaixa -f docker-compose.yml -f deploy/docker-compose.vps.yml -f deploy/docker-compose.rollout.yml up -d --build
+```
+
+Para mudar a lista, edite `NEW_UI_USERS` e rode o mesmo comando; a troca aparece quando a pessoa abrir o app de novo. Para liberar a todos, rode o comando normal com `--remove-orphans`. Enquanto durar o lançamento, todo deploy precisa do terceiro `-f`, senão todos recebem as telas novas.
+
 As migrations rodam sozinhas no start da API. O `.env` de produção fica só na VPS (`/opt/kaixa/.env`, permissão 600).
 
 **Usuários:** cada usuário tem os próprios dados (conexões do Meu Pluggy, contas, transações, categorias, orçamentos, avisos e aparelhos). O isolamento fica em `apps/api/src/lib/db.ts`: toda consulta às tabelas com dono recebe o filtro do usuário da sessão. Para criar um usuário novo ou redefinir uma senha:

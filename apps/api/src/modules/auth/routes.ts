@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Env } from '../../env';
 import { prisma } from '../../lib/db';
-import { createSession, destroySession, requireAuth, requireSession, setSessionLock } from '../../plugins/session';
+import { createSession, destroySession, syncUiCookie, requireAuth, requireSession, setSessionLock } from '../../plugins/session';
 
 const loginBody = z.object({
   username: z.string().min(1).max(100),
@@ -39,11 +39,12 @@ export async function authRoutes(app: FastifyInstance, { env }: { env: Env }) {
     return { ok: true };
   });
 
-  app.get('/auth/me', { preHandler: requireSession }, async (request) => {
+  app.get('/auth/me', { preHandler: requireSession }, async (request, reply) => {
     const user = await prisma.user.findUniqueOrThrow({
       where: { id: request.userId! },
       include: { _count: { select: { passkeys: true } } },
     });
+    syncUiCookie(env, request, reply, user.username);
     return {
       username: user.username,
       locked: request.locked,

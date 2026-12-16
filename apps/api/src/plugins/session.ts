@@ -47,6 +47,19 @@ export async function destroySession(env: Env, request: FastifyRequest, reply: F
   reply.clearCookie(SESSION_COOKIE, cookieOptions(env, 0));
 }
 
+const UI_COOKIE = 'ui';
+
+/**
+ * Lançamento por usuário: o nginx escolhe as telas por este cookie (deploy/rollout). O app pede
+ * /auth/me toda vez que abre, então entrar ou sair da lista vale já na abertura seguinte.
+ */
+export function syncUiCookie(env: Env, request: FastifyRequest, reply: FastifyReply, username: string) {
+  // lax: vindo de um link de fora, a página já precisa chegar na versão certa
+  const options = { path: '/', httpOnly: true, secure: env.COOKIE_SECURE, sameSite: 'lax' as const };
+  if (env.NEW_UI_USERS.includes(username.toLowerCase())) reply.setCookie(UI_COOKIE, 'novo', { ...options, maxAge: 365 * 24 * 60 * 60 });
+  else if (request.cookies[UI_COOKIE]) reply.clearCookie(UI_COOKIE, options);
+}
+
 /** Resolve a sessão do cookie em todas as requisições e renova a validade (sessão deslizante). */
 export function registerSession(app: FastifyInstance, env: Env) {
   app.decorateRequest('userId', null);

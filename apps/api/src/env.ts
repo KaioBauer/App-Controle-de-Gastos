@@ -10,6 +10,11 @@ const schema = z.object({
     .default('true')
     .transform((v) => v === 'true'),
   SESSION_DAYS: z.coerce.number().int().positive().default(180),
+  // Quem recebe as telas novas durante o lançamento por usuário: "kaio,outra"
+  NEW_UI_USERS: z
+    .string()
+    .default('')
+    .transform((v) => v.split(',').map((u) => u.trim().toLowerCase()).filter(Boolean)),
   VAPID_PUBLIC_KEY: z.string().min(1, 'Gere com: pnpm gen-vapid'),
   VAPID_PRIVATE_KEY: z.string().min(1, 'Gere com: pnpm gen-vapid'),
   VAPID_SUBJECT: z.string().regex(/^(mailto:|https:\/\/)/, 'Use mailto:email ou uma URL https'),
