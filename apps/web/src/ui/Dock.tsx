@@ -224,7 +224,7 @@ export function Dock() {
             {/* Pílula em 3 partes (pontas + miolo esticado): muda de largura só com transform */}
             <span className="tab-pill" aria-hidden="true" style={{ opacity: active >= 0 && layout ? undefined : 0 }}>
               <span className="pill-cap" style={{ transform: `translateX(${pillX}px)` }} />
-              <span className="pill-mid" style={{ transform: `translateX(${pillX + 22}px) scaleX(${Math.max(0, pillW - 44)})` }} />
+              <span className="pill-mid" style={{ transform: `translateX(${pillX + 22}px) scaleX(${Math.max(0, pillW - 44) / 100})` }} />
               <span className="pill-cap pill-cap-r" style={{ transform: `translateX(${pillX + pillW - 24}px)` }} />
             </span>
             {TABS.map((t, i) => (
