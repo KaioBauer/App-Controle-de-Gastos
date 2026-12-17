@@ -380,6 +380,7 @@ function TransactionDetails({ tx, startSplit, onClose, onChange }: { tx: Transac
                 label="Deslize para apagar"
                 doneLabel="Apagado"
                 busy={remove.isPending}
+                failed={remove.isError}
                 onConfirm={() =>
                   remove.mutate(tx.id, {
                     onSuccess: () => {

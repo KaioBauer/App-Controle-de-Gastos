@@ -144,6 +144,7 @@ export function NewExpenseSheet({ state, onClose, onSaved, initialKind = 'expens
           label={kind === 'expense' ? 'Deslize para adicionar o gasto' : 'Deslize para adicionar a entrada'}
           doneLabel="Adicionado"
           busy={create.isPending}
+          failed={create.isError}
           disabled={!selected}
           onConfirm={save}
         />

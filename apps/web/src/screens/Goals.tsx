@@ -259,11 +259,12 @@ function GoalDetail({ goal, onEdit }: { goal: GoalDTO; onEdit: () => void }) {
           label="Deslize para retirar"
           doneLabel="Retirado"
           busy={action.isPending}
-          onConfirm={() => {
-            if (cents) return submit();
-            amount.shake();
-            return false;
+          failed={action.isError}
+          validate={() => {
+            if (!cents) amount.shake();
+            return cents > 0;
           }}
+          onConfirm={submit}
         />
       )}
 
@@ -366,6 +367,7 @@ function GoalForm({ goal, onDone }: { goal: GoalDTO | null; onDone: () => void }
               label="Deslize para excluir"
               doneLabel="Excluída"
               busy={action.isPending}
+              failed={action.isError}
               onConfirm={() => action.mutate({ type: 'delete', id: goal.id }, { onSuccess: () => { toast('Meta excluída'); onDone(); } })}
             />
           ) : (

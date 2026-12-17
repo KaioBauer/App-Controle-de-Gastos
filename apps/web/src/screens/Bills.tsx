@@ -230,6 +230,7 @@ export function Bills() {
               label="Deslize para marcar como paga"
               doneLabel="Paga"
               busy={action.isPending}
+              failed={action.isError}
               onConfirm={() =>
                 action.mutate(
                   { type: 'pay', id: paying.billId!, period: paying.period },
@@ -361,6 +362,7 @@ function BillForm({ bill, draft, onDone }: { bill: BillDTO | null; draft: BillIn
               label="Deslize para excluir"
               doneLabel="Excluída"
               busy={action.isPending}
+              failed={action.isError}
               onConfirm={() => action.mutate({ type: 'delete', id: bill.id }, { onSuccess: () => { toast('Conta excluída'); onDone(); } })}
             />
           ) : (

@@ -117,6 +117,7 @@ export function CategoryForm({ category, kind, onDone, onCreated }: FormProps) {
               label="Deslize para excluir"
               doneLabel="Excluída"
               busy={action.isPending}
+              failed={action.isError}
               onConfirm={() =>
                 action.mutate(
                   { type: 'delete', id: category.id },

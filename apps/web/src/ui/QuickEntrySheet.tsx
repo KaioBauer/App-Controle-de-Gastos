@@ -115,7 +115,7 @@ export function QuickEntrySheet({ state, onClose, onSaved }: { state: 'closed' |
           </p>
         )}
         {big ? (
-          <SlideConfirm label="Deslize para adicionar" doneLabel="Adicionado" busy={create.isPending} disabled={!category} onConfirm={save} />
+          <SlideConfirm label="Deslize para adicionar" doneLabel="Adicionado" busy={create.isPending} failed={create.isError} disabled={!category} onConfirm={save} />
         ) : (
           <button type="submit" className="btn" disabled={!entry || !category || create.isPending}>
             {create.isPending ? 'Salvando…' : 'Adicionar'}

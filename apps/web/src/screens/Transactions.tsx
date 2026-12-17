@@ -238,6 +238,7 @@ export function Transactions() {
           label="Deslize para revisar todas"
           doneLabel="Revisadas"
           busy={review.isPending}
+          failed={review.isError}
           onConfirm={() => review.mutate({ all: true }, { onSuccess: (r) => toast(`${r.updated} transações revisadas`), onError: (e) => toast(`Não salvou: ${e.message}`) })}
         />
       )}

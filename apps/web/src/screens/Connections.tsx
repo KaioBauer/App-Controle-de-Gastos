@@ -381,6 +381,7 @@ function RemoveConnection({ connection, onDone }: { connection: ConnectionDTO | 
           label="Deslize para remover"
           doneLabel="Removendo…"
           busy={remove.isPending}
+          failed={remove.isError}
           onConfirm={() =>
             remove.mutate(connection.itemId, {
               onSuccess: () => {

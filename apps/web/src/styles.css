@@ -53,6 +53,7 @@
   --ease-sheet: cubic-bezier(0.2, 0.9, 0.2, 1);
   /* Começa devagar: dá para ver a barra saindo e voltando */
   --ease-dock: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
 /* Os dois blocos do tema claro têm de ser iguais */
@@ -882,15 +883,6 @@ html { touch-action: manipulation; }
 .swipe-actions button[data-tone='warn'] { background: color-mix(in srgb, var(--warn) 22%, var(--surface)); color: var(--warn); }
 
 /* Deslizar para confirmar */
-.slide { position: relative; width: 100%; height: 52px; border-radius: 26px; background: var(--fill); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; flex-shrink: 0; }
-.slide-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 26px; background: var(--accent); transition: width 0.27s var(--ease); }
-.slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 0 56px; font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ink); transition: clip-path 0.27s var(--ease); }
-.slide[data-done='true'] .slide-label { color: var(--on-accent); }
-.slide-knob { position: absolute; left: 4px; top: 4px; width: 44px; height: 44px; border-radius: 22px; background: var(--on-accent); color: #d4ff3f; display: flex; align-items: center; justify-content: center; transition: transform 0.27s var(--ease); }
-.slide[data-dragging='true'] .slide-fill,
-.slide[data-dragging='true'] .slide-label,
-.slide[data-dragging='true'] .slide-knob { transition: none; }
-.slide:disabled { opacity: 0.6; }
 
 .toast-undo { margin: -8px -10px -8px 4px; padding: 8px 14px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 14%, transparent); font-weight: 600; min-height: 36px; }
 
@@ -1050,8 +1042,38 @@ button.item { -webkit-touch-callout: none; user-select: none; -webkit-user-selec
 .notice-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 4px; background: var(--danger); vertical-align: 1px; }
 .bell-dot { position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 5px; background: var(--danger); box-shadow: 0 0 0 2px var(--surface); }
 
-/* Deslizar para o que não tem volta */
+
+/* Deslizar para confirmar */
+.slide { --x: 0px; --tint: var(--accent); --on-tint: var(--on-accent); position: relative; width: 100%; height: 56px; border-radius: 28px; background: var(--fill); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; flex-shrink: 0; transition: scale 0.25s var(--ease); }
+.slide[data-tone='danger'] { --tint: #d63333; --on-tint: #fff; }
+.slide:disabled:not([data-done='true']) { opacity: 0.6; }
+.slide-label,
+.slide-fill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* Parado: um brilho percorre o texto na direção do gesto */
+.slide-label { padding: 0 16px 0 60px; clip-path: inset(0 0 0 calc(var(--x) + 52px)); opacity: var(--out, 1); transition: clip-path 0.45s var(--ease-spring), opacity 0.3s ease; }
+.slide-label > span { color: transparent; background: linear-gradient(100deg, var(--ink-2) 40%, var(--ink) 48%, var(--ink) 52%, var(--ink-2) 60%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; animation: slideShine 2.6s linear infinite; }
+@keyframes slideShine { 0% { background-position: 100% 0; } 70%, 100% { background-position: 0% 0; } }
+/* O texto fica no meio da parte já colorida e só aparece quando cabe nela */
+.slide-fill { padding: 0 calc(100% - var(--x)) 0 8px; background: var(--tint); color: var(--on-tint); clip-path: inset(0 calc(100% - var(--x) - 56px) 0 0 round 28px); transition: clip-path 0.45s var(--ease-spring); }
+.slide-fill > span { animation: slidePop 0.3s var(--ease-spring) both; }
+.slide:not([data-done='true'], [data-ready='true']) .slide-fill { color: color-mix(in srgb, var(--on-tint) calc(var(--in, 0) * 100%), transparent); }
+@keyframes slidePop { from { opacity: 0; transform: translateY(10px) scale(0.94); } to { opacity: 1; transform: none; } }
+.slide-knob { position: absolute; left: 4px; top: 4px; width: 48px; height: 48px; border-radius: 24px; background: var(--on-tint); color: var(--tint); display: flex; align-items: center; justify-content: center; translate: var(--x); transition: translate 0.45s var(--ease-spring), scale 0.25s var(--ease-spring); }
+.slide-knob svg { animation: slideNudge 1.3s ease-in-out infinite; }
+@keyframes slideNudge { 0%, 100% { transform: translateX(-2px); } 50% { transform: translateX(3px); } }
+.slide[data-dragging='true'] :is(.slide-label, .slide-fill) { transition: none; }
+.slide[data-dragging='true'] .slide-knob { transition: scale 0.25s var(--ease-spring); }
+.slide[data-dragging='true'] .slide-knob svg,
+.slide[data-dragging='true'] .slide-label > span { animation-play-state: paused; }
+/* Chegou no fim: o botão cresce e o texto pulsa até soltar */
+.slide[data-ready='true'] .slide-knob { scale: 1.08; }
+.slide[data-ready='true'] .slide-fill > span { animation: slidePop 0.3s var(--ease-spring) both, slidePulse 0.7s 0.3s ease-in-out infinite; }
+@keyframes slidePulse { 50% { transform: scale(1.06); } }
+/* Tocou em vez de arrastar: pede o segundo toque */
+.slide[data-armed='true'] .slide-label > span { color: var(--ink); background: none; animation: slidePop 0.3s var(--ease-spring) both, slidePulse 1s 0.3s ease-in-out infinite; }
+/* Feito: texto no centro, visto entra girando e a barra dá um pulso */
+.slide[data-done='true'] { animation: slideDone 0.4s var(--ease-spring); }
+.slide[data-done='true'] .slide-knob svg { animation: slideCheck 0.4s var(--ease-spring) both; }
+@keyframes slideDone { 40% { transform: scale(1.03); } }
+@keyframes slideCheck { from { opacity: 0; transform: scale(0.3) rotate(-50deg); } to { opacity: 1; transform: none; } }
 .btn + .slide { margin-top: 6px; }
-.slide[data-tone='danger'] .slide-fill { background: var(--danger); }
-.slide[data-tone='danger'] .slide-knob { background: #fff; color: #c22f2f; }
-.slide[data-tone='danger'][data-done='true'] .slide-label { color: #fff; }
