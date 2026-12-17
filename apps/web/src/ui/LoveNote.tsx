@@ -1,5 +1,5 @@
 import type { LoveNoteDTO } from '@financas/shared';
-import { Heart } from 'lucide-react';
+import { Heart, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
@@ -7,8 +7,9 @@ import { reducedMotion } from '../lib/privacy';
 import { SlideConfirm } from './SlideConfirm';
 
 const COLORS = ['#ffffff', '#ffd23f', '#ff8fab', '#d4ff3f', '#7bdff2', '#ffc2d1'];
-const PIECES = 170;
-const RAIN_MS = 4200;
+const PIECES = 240;
+/** A chuva dura enquanto a pessoa aproveita a tela, que só fecha no X */
+const RAIN_MS = 11_000;
 
 /**
  * Recado de carinho: cobre o app até a pessoa deslizar. A confirmação vira uma bola que cresce a
@@ -87,8 +88,8 @@ export function LoveNote({ enabled }: { enabled: boolean }) {
               <Heart size={96} fill="currentColor" strokeWidth={0} />
             </span>
             <strong>Eu amo mais!</strong>
-            <button type="button" className="love-close" onClick={close}>
-              Entrar no app
+            <button type="button" className="love-close" onClick={close} aria-label="Fechar">
+              <X size={22} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
           <Confetti />
@@ -114,11 +115,11 @@ function Confetti() {
 
     const rand = (a: number, b: number) => a + Math.random() * (b - a);
     const pieces = Array.from({ length: PIECES }, (_, i) => {
-      const rain = i % 3 === 0;
-      const left = i % 2 === 0;
+      const rain = i % 2 === 0;
+      const left = i % 4 === 1;
       return {
         // Espera a bola cobrir a tela
-        wait: rain ? rand(500, RAIN_MS) : rand(260, 620),
+        wait: rain ? rand(1200, RAIN_MS) : rand(900, 1500),
         x: rain ? rand(0, W) : left ? -8 : W + 8,
         y: rain ? -16 : H * rand(0.72, 0.9),
         vx: rain ? rand(-40, 40) : (left ? 1 : -1) * rand(0.35, 1.25) * W,
@@ -134,15 +135,17 @@ function Confetti() {
     });
 
     let frame = 0;
-    const t0 = performance.now();
-    let last = t0;
+    // Tempo da animação, não do relógio: num celular lento o confete atrasa, mas não cai em fileiras
+    let elapsed = 0;
+    let last = performance.now();
     const draw = (now: number) => {
       const dt = Math.min(0.04, (now - last) / 1000);
       last = now;
+      elapsed += dt * 1000;
       ctx.clearRect(0, 0, W, H);
       let alive = false;
       for (const p of pieces) {
-        if (now - t0 < p.wait) {
+        if (elapsed < p.wait) {
           alive = true;
           continue;
         }
@@ -150,7 +153,7 @@ function Confetti() {
         alive = true;
         // O ar segura o papel: ele sobe rápido e cai devagar
         p.vx *= Math.exp(-1.7 * dt);
-        p.vy = Math.min(230, p.vy * Math.exp(-1.5 * dt) + 900 * dt);
+        p.vy = Math.min(170, p.vy * Math.exp(-1.5 * dt) + 760 * dt);
         p.x += (p.vx + Math.sin(now / 300 + p.angle) * 24) * dt;
         p.y += p.vy * dt;
         p.angle += p.spin * dt;
