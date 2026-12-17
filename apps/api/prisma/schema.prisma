@@ -17,6 +17,8 @@ model User {
   appLock              Boolean               @default(false)
   createdAt            DateTime              @default(now())
   sessions             Session[]
+  loveReceived         LoveNote[]            @relation("loveReceived")
+  loveSent             LoveNote[]            @relation("loveSent")
   passkeys             Passkey[]
   pushSubscriptions    PushSubscription[]
   categories           Category[]
@@ -402,6 +404,23 @@ model Budget {
 }
 
 // Preferências de notificação de cada usuário
+// Recado de carinho: aparece ao abrir o app até a pessoa confirmar (send-push --amor)
+model LoveNote {
+  id          String    @id @default(uuid())
+  // Quem recebe
+  userId      String
+  user        User      @relation("loveReceived", fields: [userId], references: [id], onDelete: Cascade)
+  // Quem mandou: é avisado da confirmação
+  fromUserId  String
+  fromUser    User      @relation("loveSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  title       String
+  body        String
+  createdAt   DateTime  @default(now())
+  confirmedAt DateTime?
+
+  @@index([userId, confirmedAt])
+}
+
 model NotificationSettings {
   // Uma linha por usuário
   userId            String  @id

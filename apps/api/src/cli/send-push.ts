@@ -14,9 +14,11 @@ import { prismaSubscriptionStore } from '../modules/push/store';
  *
  * --usuario  quem recebe (obrigatório para enviar)
  * --url      tela aberta ao tocar na notificação (padrão: /)
+ * --amor     quem está mandando: o recado também aparece no app até a pessoa confirmar, e a
+ *            confirmação avisa quem mandou (ex.: --usuario isabely --amor kaio "Bom dia" "...")
  * --listar   mostra os usuários e os aparelhos inscritos de cada um, sem enviar
  */
-const USAGE = 'Uso: send-push --usuario <nome> "Título" "Mensagem" [--url /tela] | --listar';
+const USAGE = 'Uso: send-push --usuario <nome> "Título" "Mensagem" [--url /tela] [--amor <quem manda>] | --listar';
 
 // --args-b64 <json em base64>: argumentos vindos do PowerShell (deploy/push.ps1) sem passar por aspas
 const raw = process.argv.slice(2);
@@ -28,6 +30,7 @@ const { values, positionals } = parseArgs({
   options: {
     usuario: { type: 'string', short: 'u' },
     url: { type: 'string', default: '/' },
+    amor: { type: 'string' },
     listar: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -73,6 +76,16 @@ try {
   if (!user) {
     console.error(`Usuário "${values.usuario}" não existe. Veja os usuários com --listar.`);
     process.exit(1);
+  }
+
+  if (values.amor) {
+    const from = await asSystem(() => prisma.user.findUnique({ where: { username: values.amor } }));
+    if (!from) {
+      console.error(`Usuário "${values.amor}" (--amor) não existe. Veja os usuários com --listar.`);
+      process.exit(1);
+    }
+    // Antes do push: a tela aparece mesmo se a notificação não chegar
+    await runAsUser(user.id, () => prisma.loveNote.create({ data: { userId: user.id, fromUserId: from.id, title, body } }));
   }
 
   // Tudo no contexto do usuário: só os aparelhos e o badge dele

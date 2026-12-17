@@ -13,6 +13,7 @@ import { insightRoutes } from './modules/finance/insights';
 import { reportRoutes } from './modules/finance/reports';
 import { financeRoutes } from './modules/finance/routes';
 import { transactionRoutes } from './modules/finance/transactions';
+import { loveRoutes } from './modules/love/routes';
 import { notificationRoutes } from './modules/notifications/routes';
 import type { PluggyClients } from './modules/pluggy/clients';
 import { pluggyRoutes } from './modules/pluggy/routes';
@@ -63,6 +64,7 @@ export async function buildApp(env: Env, clients: PluggyClients) {
       await api.register(insightRoutes);
       await api.register(categoryRoutes);
       await api.register(notificationRoutes);
+      await api.register(loveRoutes, { env });
       await api.register(pluggyRoutes, { env, clients });
     },
     { prefix: '/api' },

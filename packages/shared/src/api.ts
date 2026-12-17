@@ -224,6 +224,13 @@ export interface BillsDTO {
   upcoming: UpcomingDTO[];
 }
 
+/** Recado de carinho esperando confirmação */
+export interface LoveNoteDTO {
+  id: string;
+  title: string;
+  body: string;
+}
+
 export interface NotificationDTO {
   id: string;
   type: string;

@@ -1,6 +1,6 @@
 import type { NotificationDTO } from '@financas/shared';
 import { addDays, localDate } from '@financas/shared';
-import { Bell, CalendarClock, ChartNoAxesColumn, ChevronLeft, CreditCard, Landmark, Settings2, Target, Trash2, TrendingUp, Wallet, X, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarClock, ChartNoAxesColumn, ChevronLeft, CreditCard, Heart, Landmark, Settings2, Target, Trash2, TrendingUp, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { usePrivacy } from '../lib/privacy';
@@ -18,6 +18,7 @@ const ICONS: Record<string, LucideIcon> = {
   weeklySummary: ChartNoAxesColumn,
   monthlySummary: ChartNoAxesColumn,
   syncErrors: Landmark,
+  love: Heart,
 };
 
 const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });

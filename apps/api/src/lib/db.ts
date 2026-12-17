@@ -32,6 +32,7 @@ const OWNED = new Set<string>([
   'Budget',
   'NotificationSettings',
   'NotificationOutbox',
+  'LoveNote',
 ] satisfies Prisma.ModelName[]);
 
 const WHERE_OPS = new Set([

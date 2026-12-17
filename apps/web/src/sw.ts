@@ -28,7 +28,9 @@ if (manifest.some((e) => (typeof e === 'string' ? e : e.url) === 'index.html')) 
 // Últimos dados da API ficam em cache para uso offline (o app mostra o aviso "dados offline")
 registerRoute(
   ({ url, request }) =>
-    request.method === 'GET' && url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/'),
+    request.method === 'GET' && url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/') &&
+    // Uma cópia velha mostraria de novo um recado já confirmado
+    !url.pathname.startsWith('/api/love'),
   new NetworkFirst({ cacheName: API_CACHE_NAME, networkTimeoutSeconds: 6 }),
 );
 

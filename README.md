@@ -88,6 +88,8 @@ ssh -t root@2.24.114.161 "cd /opt/kaixa && docker compose -p kaixa exec api node
 
 **Push pelo terminal:** `deploy/push.sh --listar` mostra os usuários e aparelhos; `deploy/push.sh --usuario <nome> "Título" "Mensagem" [--url /contas]` envia para uma pessoa.
 
+**Recado com confirmação:** com `--amor <quem manda>`, o recado também aparece no app de quem recebe até a pessoa deslizar para confirmar, e quem mandou recebe um aviso na hora: `deploy/push.sh --usuario <nome> --amor kaio "Bom dia" "..."`. O bom dia e o boa noite ficam no `crontab` da VPS.
+
 **Proxy:** o bloco do Kaixa está em `deploy/nginx.vps.conf`, instalado como `/opt/proxy/sites/kaixa.conf`. Depois de mudar, rode `docker exec proxy nginx -t && docker exec proxy nginx -s reload`. O certificado renova sozinho por webroot, sem derrubar o proxy.
 
 ## Instalar no iPhone (iOS 16.4+)

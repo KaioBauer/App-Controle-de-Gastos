@@ -28,6 +28,7 @@ import { Transactions } from './screens/Transactions';
 import { Week } from './screens/Week';
 import { Welcome } from './screens/Welcome';
 import { Dock } from './ui/Dock';
+import { LoveNote } from './ui/LoveNote';
 import { SyncPill } from './ui/SyncPill';
 
 const INSTALL_DISMISSED = 'install-guide-dismissed';
@@ -264,6 +265,7 @@ export function App() {
       </Routes>
       <Dock />
       <SyncPill />
+      <LoveNote enabled={!lock.locked && !lock.covered} />
       {/* O app continua montado por baixo: depois do Face ID, volta exatamente onde estava */}
       {(lock.locked || lock.covered) && <LockScreen cover={!lock.locked} onUnlocked={lock.onUnlocked} />}
     </>
