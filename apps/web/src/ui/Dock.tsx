@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowUpRight, Keyboard } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { haptic } from '../lib/haptics';
@@ -27,16 +27,24 @@ const HOLD_MS = 250;
 const NO_DOCK = ['/ajustes', '/revisar', '/semana', '/perguntar'];
 
 const HIDE_AFTER = 24;
-const SHOW_AFTER = 8;
+const SHOW_AFTER = 12;
 
-/** A barra desce ao rolar para baixo e volta assim que o dedo volta. */
-function useHideOnScroll(pathname: string) {
+/**
+ * A barra desce ao rolar para baixo e volta assim que o dedo volta. O aviso vai direto na barra e
+ * na busca: marcado no <html>, o iPhone reavaliava o estilo da tela toda no meio da rolagem.
+ */
+function useHideOnScroll(pathname: string, dock: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (NO_DOCK.some((p) => pathname.startsWith(p))) return;
     const root = document.documentElement;
     let last = window.scrollY;
     let turn = last;
-    const set = (away: boolean) => (away ? (root.dataset.dock = 'away') : delete root.dataset.dock);
+    let away = false;
+    const set = (next: boolean) => {
+      if (next === away) return;
+      away = next;
+      for (const el of [dock.current, document.querySelector('.search-dock')]) el?.toggleAttribute('data-away', next);
+    };
     const onScroll = () => {
       const y = Math.max(0, window.scrollY);
       // Virou o sentido: conta a distância a partir daqui
@@ -51,7 +59,7 @@ function useHideOnScroll(pathname: string) {
       window.removeEventListener('scroll', onScroll);
       set(false);
     };
-  }, [pathname]);
+  }, [pathname, dock]);
 }
 
 /** Aba só com o ícone: 22px de ícone + 11px de cada lado. */
@@ -111,7 +119,8 @@ export function Dock() {
   const nav = useRef<HTMLElement>(null);
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
 
-  useHideOnScroll(pathname);
+  const dock = useRef<HTMLDivElement>(null);
+  useHideOnScroll(pathname, dock);
   useEffect(() => setFan(false), [pathname]);
   useEffect(() => {
     if (!fan) return;
@@ -217,8 +226,9 @@ export function Dock() {
 
   return (
     <>
+      <div className="status-strip" aria-hidden="true" />
       {fan && <div className="fan-scrim" onClick={() => setFan(false)} />}
-      <div className="dock" data-fan-open={fan} data-hidden={hidden} aria-hidden={hidden} inert={hidden}>
+      <div className="dock" ref={dock} data-fan-open={fan} data-hidden={hidden} aria-hidden={hidden} inert={hidden}>
         <div className="dock-inner">
           <nav className="tabbar" aria-label="Navegação principal" ref={nav} data-animate={animate} data-ready={!!layout}>
             {/* Pílula em 3 partes (pontas + miolo esticado): muda de largura só com transform */}
